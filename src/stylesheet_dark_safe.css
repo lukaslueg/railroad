@@ -25,6 +25,9 @@ svg.railroad text {
 font: 14px monospace;
 text-anchor: middle;
 fill: hsl(230, 30%, 80%);
+}
+
+svg.railroad .nonterminal text {
 font-weight: bold;
 }
 
