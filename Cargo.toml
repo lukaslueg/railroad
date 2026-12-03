@@ -9,6 +9,7 @@ documentation = "https://docs.rs/railroad"
 readme = "README.md"
 exclude = ["examples/*.jpeg", "examples/*.jpg", "examples/*.png", "examples/*.html"]
 edition = "2024"
+rust-version = "1.88"
 
 [features]
 default = [ "resvg" ]
