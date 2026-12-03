@@ -2,7 +2,7 @@
 //!
 //! Available when the `resvg` feature is enabled.
 
-use resvg::tiny_skia;
+use resvg::{tiny_skia, usvg::fontdb};
 
 /// Errors encountered while rendering SVG to PNG.
 #[derive(Debug)]
@@ -74,9 +74,46 @@ impl Default for FitTo {
 
 static USVG_OPTS: std::sync::LazyLock<resvg::usvg::Options> = std::sync::LazyLock::new(|| {
     let mut opts = resvg::usvg::Options::default();
-    opts.fontdb_mut().load_system_fonts();
+    let fonts = opts.fontdb_mut();
+    fonts.load_system_fonts();
+    repair_monospace_alias(fonts);
     opts
 });
+
+fn repair_monospace_alias(fonts: &mut fontdb::Database) {
+    let is_available = |family| {
+        fonts
+            .query(&fontdb::Query {
+                families: &[family],
+                ..Default::default()
+            })
+            .is_some()
+    };
+    if is_available(fontdb::Family::Monospace) {
+        return;
+    }
+
+    let preferred = [
+        "DejaVu Sans Mono",
+        "Liberation Mono",
+        "Noto Sans Mono",
+        "Menlo",
+        "Consolas",
+    ];
+    let fallback = preferred
+        .into_iter()
+        .find(|name| is_available(fontdb::Family::Name(name)))
+        .or_else(|| {
+            fonts
+                .faces()
+                .filter(|face| face.monospaced)
+                .filter_map(|face| face.families.first().map(|(name, _)| name.as_str()))
+                .min()
+        });
+    if let Some(name) = fallback {
+        fonts.set_monospace_family(name.to_owned());
+    }
+}
 
 /// Render SVG source to PNG bytes, scaled according to `fit_to`.
 ///
@@ -134,6 +171,71 @@ mod tests {
             &Stylesheet::LightRendersafe,
         )
         .to_string()
+    }
+
+    fn font_database(families: &[(&str, bool)]) -> fontdb::Database {
+        let mut fonts = fontdb::Database::new();
+        fonts.set_monospace_family("Missing Mono");
+        for &(name, monospaced) in families {
+            fonts.push_face_info(fontdb::FaceInfo {
+                id: fontdb::ID::dummy(),
+                source: fontdb::Source::Binary(std::sync::Arc::new([])),
+                index: 0,
+                families: vec![(name.to_owned(), fontdb::Language::English_UnitedStates)],
+                post_script_name: name.to_owned(),
+                style: fontdb::Style::Normal,
+                weight: fontdb::Weight::NORMAL,
+                stretch: fontdb::Stretch::Normal,
+                monospaced,
+            });
+        }
+        fonts
+    }
+
+    #[test]
+    fn monospace_alias_keeps_an_installed_family() {
+        let mut fonts = font_database(&[("Custom Mono", true), ("DejaVu Sans Mono", true)]);
+        fonts.set_monospace_family("Custom Mono");
+        repair_monospace_alias(&mut fonts);
+        assert_eq!(fonts.family_name(&fontdb::Family::Monospace), "Custom Mono");
+    }
+
+    #[test]
+    fn monospace_alias_uses_preferred_family_order() {
+        let mut fonts = font_database(&[
+            ("A Custom Mono", true),
+            ("Consolas", true),
+            ("Liberation Mono", true),
+        ]);
+        repair_monospace_alias(&mut fonts);
+        assert_eq!(
+            fonts.family_name(&fontdb::Family::Monospace),
+            "Liberation Mono"
+        );
+    }
+
+    #[test]
+    fn monospace_alias_uses_alphabetical_order_for_other_families() {
+        let mut fonts = font_database(&[
+            ("A Proportional Face", false),
+            ("Z Custom Mono", true),
+            ("B Custom Mono", true),
+        ]);
+        repair_monospace_alias(&mut fonts);
+        assert_eq!(
+            fonts.family_name(&fontdb::Family::Monospace),
+            "B Custom Mono"
+        );
+    }
+
+    #[test]
+    fn monospace_alias_allows_no_candidate() {
+        let mut fonts = font_database(&[("Proportional Face", false)]);
+        repair_monospace_alias(&mut fonts);
+        assert_eq!(
+            fonts.family_name(&fontdb::Family::Monospace),
+            "Missing Mono"
+        );
     }
 
     // --- FitTo::from_size ---
