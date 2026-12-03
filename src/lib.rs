@@ -1829,9 +1829,14 @@ impl<N: Node> Diagram<N> {
     /// Write the diagram's SVG to the given writer.
     ///
     /// # Errors
-    /// Returns errors in the underlying writer.
+    /// A rendering failure returns an error of kind [`io::ErrorKind::Other`]
+    /// and leaves the writer untouched. Errors from the writer are returned
+    /// unchanged.
     pub fn write(&self, writer: &mut impl io::Write) -> io::Result<()> {
-        writer.write_all(self.to_string().as_bytes())
+        let mut buffer = String::new();
+        self.render(&mut svg::Renderer::new(&mut buffer), 0, 0, HDir::LTR)
+            .map_err(|_| io::Error::other("failed to render diagram SVG"))?;
+        writer.write_all(buffer.as_bytes())
     }
 }
 

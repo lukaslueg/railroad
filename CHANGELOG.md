@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Preserve the SVG aspect ratio when fitting PNGs, including for fractional source dimensions
 - Fix typo in dark+rendersafe default stylesheet
 - Try to pick _some_ monospace font in case fontdb does not advertise one under that name
+- Don't panic on internal errors with using `Diagram::write()`
 
 ## [0.3.12] - 2026-10-31
 

@@ -1,6 +1,7 @@
 mod common;
 
-use railroad::{DEFAULT_CSS, Diagram, Terminal, svg};
+use railroad::{DEFAULT_CSS, Diagram, Node, NodeGeometry, Start, Terminal, svg};
+use std::{fmt, io};
 
 use crate::common::{basic_sequence, render_svg};
 
@@ -36,6 +37,52 @@ fn diagram_write_matches_display_output() {
     diagram.write(&mut buf).unwrap();
 
     assert_eq!(String::from_utf8(buf).unwrap(), expected);
+}
+
+#[test]
+fn diagram_write_returns_render_error_before_writing() {
+    struct InvalidTag;
+
+    impl Node for InvalidTag {
+        fn entry_height(&self) -> i64 {
+            0
+        }
+
+        fn height(&self) -> i64 {
+            0
+        }
+
+        fn width(&self) -> i64 {
+            0
+        }
+
+        fn draw(&self, _: i64, _: i64, _: svg::HDir) -> svg::Element {
+            svg::Element::new("g")
+        }
+
+        fn render_with_geometry(
+            &self,
+            out: &mut svg::Renderer<'_>,
+            _: i64,
+            _: i64,
+            _: svg::HDir,
+            _: &NodeGeometry,
+        ) -> fmt::Result {
+            out.start_element("bad tag")?.finish_empty()
+        }
+    }
+
+    let mut output = b"existing content".to_vec();
+    let error = Diagram::new(InvalidTag).write(&mut output).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+    assert_eq!(output, b"existing content");
+}
+
+#[test]
+fn diagram_write_propagates_writer_error() {
+    let mut output: &mut [u8] = &mut [];
+    let error = Diagram::new(Start).write(&mut output).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::WriteZero);
 }
 
 #[test]
