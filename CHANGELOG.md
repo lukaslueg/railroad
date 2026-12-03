@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Keep the vertical connector and return rail separate in `Stack` when the last row is slightly wider than an earlier row
 - Avoid repeated geometry measurements when sizing or drawing nested `LabeledBox` nodes
 - Preserve the SVG aspect ratio when fitting PNGs, including for fractional source dimensions
+- Fix typo in dark+rendersafe default stylesheet
+- Try to pick _some_ monospace font in case fontdb does not advertise one under that name
 
 ## [0.3.12] - 2026-10-31
 
