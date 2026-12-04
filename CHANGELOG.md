@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [unreleased]
 
+- Use `HasAttributes` on built-in nodes that accept custom SVG attributes. Import the trait and pass validated `AttributeName` and `AttributeValue` types. Use `attr_name!` and `attr_value!` for literals or fallible conversions for runtime input.
+- `svg::StartTag::attr` now takes an `AttributeName` and an `AttributeValue`. It buffers already validated attributes and returns `()`.
+- `svg::Element::set` and `set_all` now take validated `AttributeName` and `AttributeValue` pairs.
 - Escape line breaks in SVG text, attributes, and CSS to support embedding in CommonMark HTML blocks
 - Keep the vertical connector and return rail separate in `Stack` when the last row is slightly wider than an earlier row
 - Avoid repeated geometry measurements when sizing or drawing nested `LabeledBox` nodes

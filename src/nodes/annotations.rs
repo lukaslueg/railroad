@@ -1,11 +1,8 @@
-use std::{
-    collections::{self, HashMap},
-    fmt,
-};
+use std::fmt;
 
 use crate::{
-    HDir, Node, NodeGeometry, RenderBackend, draw_group_with_geometry, render_group_with_geometry,
-    svg,
+    Attributes, HDir, Node, NodeGeometry, RenderBackend, attributes::impl_has_attributes,
+    draw_group_with_geometry, render_group_with_geometry, svg,
 };
 
 const HALF_WIDTH: i64 = 24;
@@ -49,8 +46,14 @@ enum Direction {
 pub struct Annotation<N> {
     inner: N,
     direction: Direction,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Annotation<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Annotation<N> {
     /// Create a `!` checkpoint with the supplied node beneath it.
@@ -80,20 +83,13 @@ impl<N> Annotation<N> {
         Self {
             inner,
             direction,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 
     /// Return the wrapped node.
     pub fn into_inner(self) -> N {
         self.inner
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     fn emit<B: RenderBackend>(

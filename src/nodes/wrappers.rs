@@ -1,12 +1,9 @@
-use std::{
-    cmp,
-    collections::{self, HashMap},
-    fmt,
-};
+use std::{cmp, fmt};
 
 use crate::{
-    ARC_RADIUS, Empty, HDir, Node, NodeGeometry, RenderBackend, draw_group_with_geometry,
-    render_group_with_geometry, svg,
+    ARC_RADIUS, AttributeValue, Attributes, Empty, HDir, InvalidAttributeValue, Node, NodeGeometry,
+    RenderBackend, attr_name, attr_value, attributes::impl_has_attributes,
+    draw_group_with_geometry, render_group_with_geometry, svg,
 };
 
 /// Uniformly scale a child.
@@ -26,8 +23,14 @@ pub struct Scale<N> {
     inner: N,
     requested_scale: f64,
     precise: bool,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Scale<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 struct ScaleLayout {
     width: i64,
@@ -97,7 +100,7 @@ impl<N> Scale<N> {
             inner,
             requested_scale: scale,
             precise: true,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 
@@ -111,13 +114,6 @@ impl<N> Scale<N> {
     #[must_use]
     pub fn into_inner(self) -> N {
         self.inner
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     fn integer_dimension(value: f64) -> i64 {
@@ -228,7 +224,8 @@ impl<N> Scale<N> {
             s = layout.factor,
             dy = layout.vertical_offset,
         );
-        backend.push_transformed_child(&self.inner, &transform, h_dir, child)
+        let transform = AttributeValue::from_string_unchecked(transform);
+        backend.push_transformed_child(&self.inner, transform, h_dir, child)
     }
 }
 
@@ -372,8 +369,14 @@ pub struct Alignment<N> {
     horizontal: HorizontalAlignment,
     vertical: VerticalAlignment,
     connect_rails: bool,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Alignment<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Alignment<N> {
     /// Wrap `inner` with the given minimum dimensions and alignment.
@@ -398,7 +401,7 @@ impl<N> Alignment<N> {
             horizontal,
             vertical,
             connect_rails,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 
@@ -406,13 +409,6 @@ impl<N> Alignment<N> {
     #[must_use]
     pub fn into_inner(self) -> N {
         self.inner
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     fn vertical_offset(&self, extra_height: i64) -> i64 {
@@ -542,15 +538,26 @@ pub enum LinkTarget {
 #[derive(Debug, Clone)]
 pub struct Link<N> {
     inner: N,
-    uri: String,
+    uri: AttributeValue,
     target: Option<LinkTarget>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Link<N>,
+    attributes,
+    "Custom attributes on the outer `<a>` element."
+);
 
 impl<N> Link<N> {
     /// Wrap `inner` in a clickable link pointing to `uri`.
     ///
     /// The URI is XML-escaped when written to the SVG anchor attribute.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `uri` contains a character forbidden by XML 1.0.
+    /// Use [`Self::try_new`] to handle invalid input.
     ///
     /// # Example
     /// ```rust
@@ -560,12 +567,21 @@ impl<N> Link<N> {
     /// assert!(Diagram::new(node).to_string().starts_with("<svg"));
     /// ```
     pub fn new(inner: N, uri: String) -> Self {
-        Self {
+        Self::try_new(inner, uri).expect("invalid SVG link URI")
+    }
+
+    /// Wrap `inner` in a clickable link after checking the URI's XML characters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidAttributeValue`] if `uri` contains a character forbidden by XML 1.0.
+    pub fn try_new(inner: N, uri: String) -> Result<Self, InvalidAttributeValue> {
+        Ok(Self {
             inner,
-            uri,
+            uri: AttributeValue::try_from(uri)?,
             target: None,
-            attributes: HashMap::default(),
-        }
+            attributes: Attributes::default(),
+        })
     }
 
     /// Set the `target` attribute for the generated `<a>` element.
@@ -573,13 +589,6 @@ impl<N> Link<N> {
     /// Pass `None` to remove any previously set target.
     pub fn set_target(&mut self, target: Option<LinkTarget>) {
         self.target = target;
-    }
-
-    /// Return the entry for `key` in the outer `<a>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Unwrap the inner element.
@@ -619,14 +628,14 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let mut a = svg::Element::new("a")
-            .set_all(&self.attributes)
-            .set("class", "link")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("link"))
             .debug("Link", x, y, self)
-            .set("xlink:href", &self.uri);
+            .set(attr_name!("xlink:href"), self.uri.clone());
         a = match self.target {
-            Some(LinkTarget::Blank) => a.set("target", "_blank"),
-            Some(LinkTarget::Parent) => a.set("target", "_parent"),
-            Some(LinkTarget::Top) => a.set("target", "_top"),
+            Some(LinkTarget::Blank) => a.set(attr_name!("target"), attr_value!("_blank")),
+            Some(LinkTarget::Parent) => a.set(attr_name!("target"), attr_value!("_parent")),
+            Some(LinkTarget::Top) => a.set(attr_name!("target"), attr_value!("_top")),
             None => a,
         };
         a.add(self.inner.draw(x, y, h_dir))
@@ -650,14 +659,14 @@ where
         self.emit_with_geometry(&mut backend, x, y, h_dir, geo)
             .expect("element backend is infallible");
         let mut a = svg::Element::new("a")
-            .set_all(&self.attributes)
-            .set("class", "link")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("link"))
             .debug_with_geometry("Link", x, y, geo)
-            .set("xlink:href", &self.uri);
+            .set(attr_name!("xlink:href"), self.uri.clone());
         a = match self.target {
-            Some(LinkTarget::Blank) => a.set("target", "_blank"),
-            Some(LinkTarget::Parent) => a.set("target", "_parent"),
-            Some(LinkTarget::Top) => a.set("target", "_top"),
+            Some(LinkTarget::Blank) => a.set(attr_name!("target"), attr_value!("_blank")),
+            Some(LinkTarget::Parent) => a.set(attr_name!("target"), attr_value!("_parent")),
+            Some(LinkTarget::Top) => a.set(attr_name!("target"), attr_value!("_top")),
             None => a,
         };
         for child in backend.children {
@@ -675,13 +684,13 @@ where
         geo: &NodeGeometry,
     ) -> fmt::Result {
         let mut a = out.start_element("a")?;
-        a.attr_hashmap(&self.attributes)?;
-        a.attr("class", "link")?;
-        a.attr("xlink:href", &self.uri)?;
+        a.attr_hashmap(&self.attributes);
+        a.attr(attr_name!("class"), attr_value!("link"));
+        a.attr(attr_name!("xlink:href"), self.uri.clone());
         match self.target {
-            Some(LinkTarget::Blank) => a.attr("target", "_blank")?,
-            Some(LinkTarget::Parent) => a.attr("target", "_parent")?,
-            Some(LinkTarget::Top) => a.attr("target", "_top")?,
+            Some(LinkTarget::Blank) => a.attr(attr_name!("target"), attr_value!("_blank")),
+            Some(LinkTarget::Parent) => a.attr(attr_name!("target"), attr_value!("_parent")),
+            Some(LinkTarget::Top) => a.attr(attr_name!("target"), attr_value!("_top")),
             None => {}
         }
         crate::add_debug_attrs(&mut a, "Link", x, y, geo)?;
@@ -696,8 +705,14 @@ where
 #[derive(Debug, Clone, Default)]
 pub struct Optional<N> {
     inner: N,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Optional<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Optional<N> {
     /// Wrap `inner` so it can be skipped via an upper bypass path.
@@ -712,20 +727,13 @@ impl<N> Optional<N> {
     pub fn new(inner: N) -> Self {
         Self {
             inner,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 
     /// Unwrap this wrapper, returning the inner node.
     pub fn into_inner(self) -> N {
         self.inner
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Emit the bypass arc and wrapped child once for both render backends.
@@ -803,8 +811,8 @@ where
             .into_path();
 
         svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "optional")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("optional"))
             .debug("Optional", x, y, self)
             .add(v)
             .add(i)
@@ -867,8 +875,10 @@ where
 pub struct Repeat<I, R> {
     inner: I,
     repeat: R,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(Repeat<I, R>, attributes, "Custom attributes on the outer `<g>` element.");
 
 impl<I, R> Repeat<I, R> {
     const SPACING: i64 = 10;
@@ -887,15 +897,8 @@ impl<I, R> Repeat<I, R> {
         Self {
             inner,
             repeat,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Unwrap the inner child node and the repeating element
@@ -980,7 +983,7 @@ where
         Self {
             inner: Default::default(),
             repeat: Default::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -1010,8 +1013,8 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let mut g = svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "repeat");
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("repeat"));
 
         g.push(
             svg::PathData::new(h_dir)
@@ -1109,8 +1112,10 @@ where
 pub struct LabeledBox<T, U> {
     inner: T,
     label: U,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(LabeledBox<T, U>, attributes, "Custom attributes on the outer `<g>` element.");
 
 impl<T> LabeledBox<T, Empty> {
     /// Construct a `LabeledBox` around `inner` with no label.
@@ -1142,15 +1147,8 @@ impl<T, U> LabeledBox<T, U> {
         Self {
             inner,
             label,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Unwrap the inner element and the label
@@ -1168,7 +1166,7 @@ where
         Self {
             inner: Default::default(),
             label: Default::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }

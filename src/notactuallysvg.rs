@@ -97,9 +97,12 @@
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
     fmt::{self, Write},
 };
+
+#[cfg(feature = "visual-debug")]
+use crate::attr_value;
+use crate::{AttributeName, AttributeValue, Attributes, attr_name};
 
 /// Quarter-circle corner directions for [`PathData::arc`].
 ///
@@ -160,15 +163,17 @@ impl HDir {
 /// ```rust
 /// use std::fmt;
 /// use railroad::notactuallysvg as svg;
+/// use railroad::{attr_name, attr_value};
 ///
 /// fn build(out: &mut dyn fmt::Write) -> fmt::Result {
 ///     let mut renderer = svg::Renderer::new(out);
 ///     let mut g = renderer.start_element("g")?;
-///     g.attr("class", "demo")?;
+///     g.attr(attr_name!("class"), attr_value!("demo"));
 ///     g.finish()?;
 ///     renderer.text_element("text", "hello <world>", |t| {
-///         t.attr("x", 10)?;
-///         t.attr("y", 20)
+///         t.attr(attr_name!("x"), 10_i64.into());
+///         t.attr(attr_name!("y"), 20_i64.into());
+///         Ok(())
 ///     })?;
 ///     renderer.end_element("g")
 /// }
@@ -190,7 +195,7 @@ pub struct Renderer<'a> {
 /// setting an existing key replaces its value without moving it.
 pub struct StartTag<'a, 'b> {
     renderer: &'a mut Renderer<'b>,
-    attributes: Vec<(String, String)>,
+    attributes: Vec<(AttributeName, AttributeValue)>,
 }
 
 struct EscapingWriter<'a> {
@@ -212,11 +217,12 @@ impl<'a> Renderer<'a> {
     /// ```rust
     /// use std::fmt;
     /// use railroad::notactuallysvg as svg;
+    /// use railroad::attr_name;
     ///
     /// fn build(out: &mut dyn fmt::Write) -> fmt::Result {
     ///     let mut renderer = svg::Renderer::new(out);
     ///     let mut circle = renderer.start_element("circle")?;
-    ///     circle.attr("r", 5)?;
+    ///     circle.attr(attr_name!("r"), 5_i64.into());
     ///     circle.finish_empty()
     /// }
     ///
@@ -270,15 +276,24 @@ impl<'a> Renderer<'a> {
     /// Write a `<path>` element whose `d` attribute comes from `path`.
     pub fn path(&mut self, path: &PathData) -> fmt::Result {
         let mut tag = self.start_element("path")?;
-        tag.attr("d", path)?;
+        tag.attr(
+            attr_name!("d"),
+            AttributeValue::from_string_unchecked(path.text.clone()),
+        );
         tag.finish_empty()
     }
 
     /// Write a `<path>` element with an additional `class` attribute.
+    ///
+    /// An invalid XML character in `class` returns [`fmt::Error`] before writing the tag.
     pub fn path_with_class(&mut self, path: &PathData, class: &str) -> fmt::Result {
+        let class = AttributeValue::new(class).map_err(|_| fmt::Error)?;
         let mut tag = self.start_element("path")?;
-        tag.attr("d", path)?;
-        tag.attr("class", class)?;
+        tag.attr(
+            attr_name!("d"),
+            AttributeValue::from_string_unchecked(path.text.clone()),
+        );
+        tag.attr(attr_name!("class"), class);
         tag.finish_empty()
     }
 
@@ -291,12 +306,14 @@ impl<'a> Renderer<'a> {
     /// ```rust
     /// use std::fmt;
     /// use railroad::notactuallysvg as svg;
+    /// use railroad::attr_name;
     ///
     /// fn build(out: &mut dyn fmt::Write) -> fmt::Result {
     ///     let mut renderer = svg::Renderer::new(out);
     ///     renderer.text_element("text", "a < b", |tag| {
-    ///         tag.attr("x", 5)?;
-    ///         tag.attr("y", 10)
+    ///         tag.attr(attr_name!("x"), 5_i64.into());
+    ///         tag.attr(attr_name!("y"), 10_i64.into());
+    ///         Ok(())
     ///     })
     /// }
     ///
@@ -327,11 +344,13 @@ impl<'a> Renderer<'a> {
     /// ```rust
     /// use std::fmt;
     /// use railroad::notactuallysvg as svg;
+    /// use railroad::{attr_name, attr_value};
     ///
     /// fn build(out: &mut dyn fmt::Write) -> fmt::Result {
     ///     let mut renderer = svg::Renderer::new(out);
     ///     renderer.raw_text_element("style", "text { fill: red < blue; }", |tag| {
-    ///         tag.attr("type", "text/css")
+    ///         tag.attr(attr_name!("type"), attr_value!("text/css"));
+    ///         Ok(())
     ///     })
     /// }
     ///
@@ -354,44 +373,32 @@ impl<'a> Renderer<'a> {
 }
 
 impl StartTag<'_, '_> {
-    /// Set a buffered attribute, replacing any previous value for the same key.
-    /// Replacing a value preserves the attribute's original position.
+    /// Set a validated attribute, preserving the position of an existing name.
     ///
-    /// Formatting errors are returned here. Both key and value are minimally
-    /// XML-escaped when the tag is finished, when writer errors are returned.
-    pub fn attr(&mut self, key: impl fmt::Display, value: impl fmt::Display) -> fmt::Result {
-        let mut formatted_key = String::new();
-        let mut formatted_value = String::new();
-        write!(&mut formatted_key, "{key}")?;
-        write!(&mut formatted_value, "{value}")?;
-        if let Some((_, value)) = self
-            .attributes
-            .iter_mut()
-            .find(|(key, _)| *key == formatted_key)
-        {
-            *value = formatted_value;
+    /// The value is escaped when the tag is finished.
+    pub fn attr(&mut self, name: AttributeName, value: AttributeValue) {
+        if let Some((_, previous)) = self.attributes.iter_mut().find(|(key, _)| *key == name) {
+            *previous = value;
         } else {
-            self.attributes.push((formatted_key, formatted_value));
+            self.attributes.push((name, value));
         }
-        Ok(())
     }
 
     /// Set attributes from a map in key order, replacing previous values for matching keys.
-    pub fn attr_hashmap(&mut self, attrs: &HashMap<String, String>) -> fmt::Result {
+    pub fn attr_hashmap(&mut self, attrs: &Attributes) {
         let mut attrs = attrs.iter().collect::<Vec<_>>();
         attrs.sort_by_key(|(k, _)| *k);
         for (key, value) in attrs {
-            self.attr(key, value)?;
+            self.attr(key.clone(), value.clone());
         }
-        Ok(())
     }
 
     fn write_attributes(&mut self) -> fmt::Result {
         for (key, value) in &self.attributes {
             self.renderer.out.write_char(' ')?;
-            write_escaped_minimal(self.renderer.out, key)?;
+            self.renderer.out.write_str(key.as_str())?;
             self.renderer.out.write_str("=\"")?;
-            write_escaped_minimal(self.renderer.out, value)?;
+            write_escaped_minimal(self.renderer.out, value.as_str())?;
             self.renderer.out.write_char('"')?;
         }
         Ok(())
@@ -409,12 +416,13 @@ impl StartTag<'_, '_> {
     /// ```rust
     /// use std::fmt;
     /// use railroad::notactuallysvg as svg;
+    /// use railroad::{attr_name, attr_value};
     ///
     /// fn build(out: &mut dyn fmt::Write) -> fmt::Result {
     ///     let mut renderer = svg::Renderer::new(out);
     ///     let mut rect = renderer.start_element("rect")?;
-    ///     rect.attr("width", "100%")?;
-    ///     rect.attr("height", "100%")?;
+    ///     rect.attr(attr_name!("width"), attr_value!("100%"));
+    ///     rect.attr(attr_name!("height"), attr_value!("100%"));
     ///     rect.finish_empty()
     /// }
     ///
@@ -466,6 +474,7 @@ fn validate_tag_name(name: &str) -> fmt::Result {
 /// assert!(path.to_string().contains("M 0 10"));
 /// ```
 pub struct PathData {
+    // Path commands and integer coordinates only emit characters allowed by XML 1.0.
     text: String,
     h_dir: HDir,
 }
@@ -488,7 +497,7 @@ impl PathData {
     /// contains the accumulated path data.
     #[must_use]
     pub fn into_path(self) -> Element {
-        Element::new("path").set("d", &self.text)
+        Element::new("path").set(attr_name!("d"), self.into())
     }
 
     /// Move the cursor to the absolute position `(x, y)` without drawing.
@@ -622,15 +631,30 @@ impl fmt::Display for PathData {
     }
 }
 
+impl From<PathData> for AttributeValue {
+    /// Use the accumulated path data as an attribute value, taking ownership of its buffer.
+    ///
+    /// ```
+    /// use railroad::{AttributeValue, svg};
+    ///
+    /// let path = svg::PathData::new(svg::HDir::LTR).move_to(0, 10).horizontal(40);
+    /// let value = AttributeValue::from(path);
+    /// assert_eq!(value.as_str(), " M 0 10 h 40");
+    /// ```
+    fn from(path: PathData) -> Self {
+        Self::from_string_unchecked(path.text)
+    }
+}
+
 /// An SVG element with attributes, text, children, and following siblings.
 ///
 /// ```
-/// use railroad::notactuallysvg as svg;
+/// use railroad::{attr_name, attr_value, svg};
 ///
 /// let e = svg::Element::new("g")
 ///         .add(svg::Element::new("rect")
-///                 .set("class", "important")
-///                 .set("x", &15))
+///                 .set(attr_name!("class"), attr_value!("important"))
+///                 .set(attr_name!("x"), 15.into()))
 ///         .add(svg::PathData::new(svg::HDir::LTR)
 ///                  .move_to(5, 5)
 ///                  .line_rel(10, 20)
@@ -641,7 +665,7 @@ impl fmt::Display for PathData {
 #[derive(Debug, Clone)]
 pub struct Element {
     name: String,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
     text: Option<String>,
     children: Vec<Element>,
     siblings: Vec<Element>,
@@ -662,55 +686,58 @@ impl Element {
     {
         Self {
             name: name.to_string(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
             text: None,
             children: Vec::default(),
             siblings: Vec::default(),
         }
     }
 
-    /// Set the attribute `key` to `value`.
+    /// Set a validated attribute, replacing any previous value for its name.
     ///
-    /// Setting the same key again replaces its value.
+    /// Use [`AttributeName::new`] and [`AttributeValue::new`] to check runtime strings.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{attr_name, svg};
     ///
     /// let element = svg::Element::new("rect")
-    ///     .set("width", &20)
-    ///     .set("width", &30);
+    ///     .set(attr_name!("width"), 20.into())
+    ///     .set(attr_name!("width"), 30.into());
     /// assert_eq!(element.to_string(), "<rect width=\"30\"/>\n");
     /// ```
     #[must_use]
-    pub fn set<K, V>(mut self, key: &K, value: &V) -> Self
-    where
-        K: ToString + ?Sized,
-        V: ToString + ?Sized,
-    {
-        self.attributes.insert(key.to_string(), value.to_string());
+    pub fn set(mut self, name: AttributeName, value: AttributeValue) -> Self {
+        self.attributes.insert(name, value);
         self
     }
 
-    /// Set attributes from key-value pairs.
+    /// Copy validated attributes from a map, replacing any previous values for those names.
+    #[must_use]
+    pub fn extend_attributes(self, attrs: &Attributes) -> Self {
+        self.set_all(
+            attrs
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        )
+    }
+
+    /// Set attributes from validated name-value pairs.
     ///
     /// Attributes are written in key order.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{attr_name, svg};
     ///
     /// let element = svg::Element::new("rect")
-    ///     .set_all([("width", 20), ("height", 10)]);
+    ///     .set_all([(attr_name!("width"), 20.into()), (attr_name!("height"), 10.into())]);
     /// assert_eq!(element.to_string(), "<rect height=\"10\" width=\"20\"/>\n");
     /// ```
     #[must_use]
     pub fn set_all(
         mut self,
-        iter: impl IntoIterator<Item = (impl ToString, impl ToString)>,
+        iter: impl IntoIterator<Item = (AttributeName, AttributeValue)>,
     ) -> Self {
-        self.attributes.extend(
-            iter.into_iter()
-                .map(|(k, v)| (k.to_string(), v.to_string())),
-        );
+        self.attributes.extend(iter);
         self
     }
 
@@ -831,36 +858,42 @@ impl Element {
         self
     }
 
-    /// Adds some basic textual and visual debugging information to this Element
+    /// Add textual and visual debugging information to this element.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` contains a character forbidden by XML 1.0.
     #[cfg(feature = "visual-debug")]
     pub fn debug(self, name: &str, x: i64, y: i64, n: &dyn super::Node) -> Self {
-        self.set("railroad:type", &name)
-            .set("railroad:x", &x)
-            .set("railroad:y", &y)
-            .set("railroad:entry_height", &n.entry_height())
-            .set("railroad:height", &n.height())
-            .set("railroad:width", &n.width())
+        let label = AttributeValue::new(name).expect("invalid SVG debug name");
+        self.set(attr_name!("railroad:type"), label)
+            .set(attr_name!("railroad:x"), x.into())
+            .set(attr_name!("railroad:y"), y.into())
+            .set(attr_name!("railroad:entry_height"), n.entry_height().into())
+            .set(attr_name!("railroad:height"), n.height().into())
+            .set(attr_name!("railroad:width"), n.width().into())
             .add(Element::new("title").text(name))
             .append(
-                Element::new("path")
-                    .set(
-                        "d",
-                        &PathData::new(HDir::LTR)
-                            .move_to(x, y)
-                            .horizontal(n.width())
-                            .vertical(5)
-                            .move_rel(-n.width(), -5)
-                            .vertical(n.height())
-                            .horizontal(5)
-                            .move_rel(-5, -n.height())
-                            .move_rel(0, n.entry_height())
-                            .horizontal(10),
-                    )
-                    .set("class", "debug"),
+                PathData::new(HDir::LTR)
+                    .move_to(x, y)
+                    .horizontal(n.width())
+                    .vertical(5)
+                    .move_rel(-n.width(), -5)
+                    .vertical(n.height())
+                    .horizontal(5)
+                    .move_rel(-5, -n.height())
+                    .move_rel(0, n.entry_height())
+                    .horizontal(10)
+                    .into_path()
+                    .set(attr_name!("class"), attr_value!("debug")),
             )
     }
 
-    /// Adds debug information using cached geometry instead of querying the node again.
+    /// Add debug information using cached geometry.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` contains a character forbidden by XML 1.0.
     #[cfg(feature = "visual-debug")]
     pub fn debug_with_geometry(
         self,
@@ -869,29 +902,27 @@ impl Element {
         y: i64,
         geo: &super::NodeGeometry,
     ) -> Self {
-        self.set("railroad:type", &name)
-            .set("railroad:x", &x)
-            .set("railroad:y", &y)
-            .set("railroad:entry_height", &geo.entry_height)
-            .set("railroad:height", &geo.height)
-            .set("railroad:width", &geo.width)
+        let label = AttributeValue::new(name).expect("invalid SVG debug name");
+        self.set(attr_name!("railroad:type"), label)
+            .set(attr_name!("railroad:x"), x.into())
+            .set(attr_name!("railroad:y"), y.into())
+            .set(attr_name!("railroad:entry_height"), geo.entry_height.into())
+            .set(attr_name!("railroad:height"), geo.height.into())
+            .set(attr_name!("railroad:width"), geo.width.into())
             .add(Element::new("title").text(name))
             .append(
-                Element::new("path")
-                    .set(
-                        "d",
-                        &PathData::new(HDir::LTR)
-                            .move_to(x, y)
-                            .horizontal(geo.width)
-                            .vertical(5)
-                            .move_rel(-geo.width, -5)
-                            .vertical(geo.height)
-                            .horizontal(5)
-                            .move_rel(-5, -geo.height)
-                            .move_rel(0, geo.entry_height)
-                            .horizontal(10),
-                    )
-                    .set("class", "debug"),
+                PathData::new(HDir::LTR)
+                    .move_to(x, y)
+                    .horizontal(geo.width)
+                    .vertical(5)
+                    .move_rel(-geo.width, -5)
+                    .vertical(geo.height)
+                    .horizontal(5)
+                    .move_rel(-5, -geo.height)
+                    .move_rel(0, geo.entry_height)
+                    .horizontal(10)
+                    .into_path()
+                    .set(attr_name!("class"), attr_value!("debug")),
             )
     }
 }
@@ -901,8 +932,9 @@ impl ::std::fmt::Display for Element {
         write!(f, "<{}", self.name)?;
         let mut attrs = self.attributes.iter().collect::<Vec<_>>();
         attrs.sort_by_key(|(k, _)| *k);
+        // AttributeName validates qualified-name syntax before the key reaches this map.
         for (k, v) in attrs {
-            write!(f, " {}=\"{}\"", encode_minimal(k), encode_minimal(v))?;
+            write!(f, " {k}=\"{}\"", encode_minimal(v.as_str()))?;
         }
         if self.text.is_none() && self.children.is_empty() {
             f.write_str("/>\n")?;
@@ -1359,22 +1391,13 @@ mod tests {
     #[test]
     fn element_attribute_value_no_injection() {
         for payload in PAYLOADS {
-            let svg = format!("{}", super::Element::new("g").set("data-x", *payload));
+            let value = crate::AttributeValue::new(payload).unwrap();
+            let svg = super::Element::new("g")
+                .set(crate::attr_name!("data-x"), value)
+                .to_string();
             assert!(
                 !svg.contains(payload),
                 "raw payload appeared in SVG for value {payload:?}"
-            );
-        }
-    }
-
-    /// Attribute keys containing special characters must not appear verbatim in SVG output.
-    #[test]
-    fn element_attribute_key_no_injection() {
-        for payload in PAYLOADS {
-            let svg = format!("{}", super::Element::new("g").set(*payload, "value"));
-            assert!(
-                !svg.contains(payload),
-                "raw payload appeared in SVG for key {payload:?}"
             );
         }
     }

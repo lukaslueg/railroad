@@ -62,9 +62,13 @@
 //! child geometry once and reuse it during rendering. Use [`svg`] to construct
 //! SVG elements and paths.
 
-use std::{
-    collections::{self, HashMap},
-    fmt, io,
+use std::{fmt, io};
+
+mod attributes;
+use attributes::impl_has_attributes;
+pub use attributes::{
+    AttributeName, AttributeValue, Attributes, HasAttributes, InvalidAttributeName,
+    InvalidAttributeValue,
 };
 
 pub mod notactuallysvg;
@@ -262,6 +266,10 @@ impl NodeGeometry {
 /// [`Node::draw_with_geometry`], and [`Node::render_with_geometry`] to compute
 /// child geometry once and reuse it during rendering.
 ///
+/// Nodes that expose custom SVG attributes can also implement [`HasAttributes`].
+/// Apply them to the node's outer element with [`svg::Element::extend_attributes`]
+/// when drawing an element or [`svg::StartTag::attr_hashmap`] when streaming SVG.
+///
 /// ## Example
 ///
 /// `RedFrame` wraps any child node in a red border ten units thick. The child
@@ -270,15 +278,27 @@ impl NodeGeometry {
 /// `entry_height() = 10 + child.entry_height()`.
 ///
 /// ```rust
-/// use railroad::{Diagram, Node, Stylesheet, Terminal, svg};
+/// use std::collections::hash_map::Entry;
+/// use railroad::{
+///     AttributeName, AttributeValue, Attributes, Diagram, HasAttributes, Node,
+///     Stylesheet, Terminal, attr_name, attr_value, svg,
+/// };
 ///
 /// struct RedFrame<N> {
 ///     child: N,
+///     attributes: Attributes,
 /// }
 ///
 /// impl<N> RedFrame<N> {
 ///     const HALF_BORDER: i64 = 5;
 ///     const BORDER: i64 = Self::HALF_BORDER * 2;
+/// }
+///
+/// /// Custom attributes on the outer `<g>` element.
+/// impl<N> HasAttributes for RedFrame<N> {
+///     fn attr(&mut self, name: AttributeName) -> Entry<'_, AttributeName, AttributeValue> {
+///         self.attributes.entry(name)
+///     }
 /// }
 ///
 /// impl<N: Node> Node for RedFrame<N> {
@@ -305,12 +325,15 @@ impl NodeGeometry {
 ///         // The inline style gives the frame its red stroke even when the
 ///         // diagram's stylesheet styles rectangles; you'd normally use
 ///         // a CSS-class for this.
+///         let style = AttributeValue::try_from(format!(
+///             "fill: none; stroke: red; stroke-width: {}", Self::BORDER
+///         )).unwrap();
 ///         let frame = svg::Element::new("rect")
-///             .set("x", &(x + Self::HALF_BORDER))
-///             .set("y", &(y + Self::HALF_BORDER))
-///             .set("width", &(self.width() - Self::BORDER))
-///             .set("height", &(self.height() - Self::BORDER))
-///             .set("style", &format!("fill: none; stroke: red; stroke-width: {}", Self::BORDER));
+///             .set(attr_name!("x"), (x + Self::HALF_BORDER).into())
+///             .set(attr_name!("y"), (y + Self::HALF_BORDER).into())
+///             .set(attr_name!("width"), (self.width() - Self::BORDER).into())
+///             .set(attr_name!("height"), (self.height() - Self::BORDER).into())
+///             .set(attr_name!("style"), style);
 ///
 ///         // Bridge the border on each side at the child's connecting height.
 ///         let entry_y = y + self.entry_height();
@@ -321,11 +344,9 @@ impl NodeGeometry {
 ///             .horizontal(Self::BORDER)
 ///             .into_path();
 ///
-///         // Put all elements of this Node into a common group element.
-///         // We'd normally set the `class` of this element, so stylesheets
-///         // can precisely select their elements ("a rect inside a group
-///         // of class `redframe`...").
+///         // Apply the custom attributes to the group around the whole node.
 ///         svg::Element::new("g")
+///             .extend_attributes(&self.attributes)
 ///             .add(frame)
 ///             .add(rails)  // Draw the connecting path over the frame
 ///             .add(self.child.draw(x + Self::BORDER, y + Self::BORDER, h_dir))
@@ -338,13 +359,16 @@ impl NodeGeometry {
 /// let child_width = child.width();
 /// let child_height = child.height();
 ///
-/// let node = RedFrame { child };
+/// let mut node = RedFrame { child, attributes: Attributes::new() };
+/// node.attr(attr_name!("data-role")).or_insert(attr_value!("example"));
 /// let border = RedFrame::<()>::BORDER;
 /// assert_eq!(node.entry_height(), child_entry_height + border);
 /// assert_eq!(node.width(), child_width + 2 * border);
 /// assert_eq!(node.height(), child_height + 2 * border);
 /// let diagram = Diagram::new_with_stylesheet(node, &Stylesheet::Light);
-/// assert!(diagram.to_string().starts_with("<svg"))
+/// let output = diagram.to_string();
+/// assert!(output.starts_with("<svg"));
+/// assert!(output.contains("<g data-role=\"example\">"));
 /// ```
 pub trait Node {
     /// The vertical distance from the node's top edge to its connecting path.
@@ -510,12 +534,16 @@ fn add_debug_attrs(
     y: i64,
     geo: &NodeGeometry,
 ) -> fmt::Result {
-    tag.attr("railroad:type", name)?;
-    tag.attr("railroad:x", x)?;
-    tag.attr("railroad:y", y)?;
-    tag.attr("railroad:entry_height", geo.entry_height)?;
-    tag.attr("railroad:height", geo.height)?;
-    tag.attr("railroad:width", geo.width)
+    tag.attr(
+        attr_name!("railroad:type"),
+        AttributeValue::new(name).map_err(|_| fmt::Error)?,
+    );
+    tag.attr(attr_name!("railroad:x"), x.into());
+    tag.attr(attr_name!("railroad:y"), y.into());
+    tag.attr(attr_name!("railroad:entry_height"), geo.entry_height.into());
+    tag.attr(attr_name!("railroad:height"), geo.height.into());
+    tag.attr(attr_name!("railroad:width"), geo.width.into());
+    Ok(())
 }
 
 #[cfg(not(feature = "visual-debug"))]
@@ -571,7 +599,7 @@ trait RenderBackend {
     fn push_transformed_child<N: Node + ?Sized>(
         &mut self,
         child: &N,
-        transform: &str,
+        transform: AttributeValue,
         h_dir: HDir,
         geo: &NodeGeometry,
     ) -> fmt::Result;
@@ -580,10 +608,10 @@ trait RenderBackend {
     fn push_path(&mut self, path: svg::PathData) -> fmt::Result;
 
     /// Append a path with a CSS class, separating annotations from traversable rails.
-    fn push_path_with_class(&mut self, path: svg::PathData, class: &str) -> fmt::Result;
+    fn push_path_with_class(&mut self, path: svg::PathData, class: &'static str) -> fmt::Result;
 
     /// Append a circle with a basic SVG fill-opacity presentation attribute.
-    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &str) -> fmt::Result;
+    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &'static str) -> fmt::Result;
 
     /// Append an axis-aligned rectangle to the current output.
     fn push_rect(&mut self, x: i64, y: i64, width: i64, height: i64) -> fmt::Result;
@@ -602,7 +630,13 @@ trait RenderBackend {
     fn push_text(&mut self, x: i64, y: i64, text: &str) -> fmt::Result;
 
     /// Append centered text with a CSS class for independently styled symbols.
-    fn push_text_with_class(&mut self, x: i64, y: i64, text: &str, class: &str) -> fmt::Result;
+    fn push_text_with_class(
+        &mut self,
+        x: i64,
+        y: i64,
+        text: &str,
+        class: &'static str,
+    ) -> fmt::Result;
 
     /// Append a child node using cached geometry.
     fn push_child<N: Node + ?Sized>(
@@ -627,13 +661,13 @@ impl ElementBackend {
     /// Wrap the accumulated children in a `<g>` element with debug metadata.
     ///
     /// ```ignore
-    /// # use std::collections::HashMap;
+    /// # use railroad::Attributes;
     /// # use railroad::{NodeGeometry, notactuallysvg as svg};
     /// # use railroad::HDir;
     /// let mut backend = ElementBackend::default();
     /// backend.push_path(svg::PathData::new(HDir::LTR).move_to(0, 0).horizontal(10)).unwrap();
     /// let group = backend.finish_group(
-    ///     &HashMap::new(),
+    ///     &Attributes::new(),
     ///     "Demo",
     ///     0,
     ///     0,
@@ -643,13 +677,13 @@ impl ElementBackend {
     /// ```
     fn finish_group(
         self,
-        attrs: &HashMap<String, String>,
+        attrs: &Attributes,
         name: &str,
         x: i64,
         y: i64,
         geo: &NodeGeometry,
     ) -> svg::Element {
-        let mut group = svg::Element::new("g").set_all(attrs);
+        let mut group = svg::Element::new("g").extend_attributes(attrs);
         for child in self.children {
             group.push(child);
         }
@@ -661,31 +695,40 @@ impl RenderBackend for ElementBackend {
     fn push_transformed_child<N: Node + ?Sized>(
         &mut self,
         child: &N,
-        transform: &str,
+        transform: AttributeValue,
         h_dir: HDir,
         geo: &NodeGeometry,
     ) -> fmt::Result {
         self.children.push(
             svg::Element::new("g")
-                .set("transform", transform)
+                .set(attr_name!("transform"), transform)
                 .add(child.draw_with_geometry(0, 0, h_dir, geo)),
         );
         Ok(())
     }
 
-    fn push_text_with_class(&mut self, x: i64, y: i64, text: &str, class: &str) -> fmt::Result {
+    fn push_text_with_class(
+        &mut self,
+        x: i64,
+        y: i64,
+        text: &str,
+        class: &'static str,
+    ) -> fmt::Result {
         self.children.push(
             svg::Element::new("text")
-                .set("class", class)
-                .set("x", &x)
-                .set("y", &y)
+                .set(attr_name!("class"), AttributeValue::from_static(class))
+                .set(attr_name!("x"), x.into())
+                .set(attr_name!("y"), y.into())
                 .text(text),
         );
         Ok(())
     }
 
-    fn push_path_with_class(&mut self, path: svg::PathData, class: &str) -> fmt::Result {
-        self.children.push(path.into_path().set("class", class));
+    fn push_path_with_class(&mut self, path: svg::PathData, class: &'static str) -> fmt::Result {
+        self.children.push(
+            path.into_path()
+                .set(attr_name!("class"), AttributeValue::from_static(class)),
+        );
         Ok(())
     }
 
@@ -694,13 +737,16 @@ impl RenderBackend for ElementBackend {
         Ok(())
     }
 
-    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &str) -> fmt::Result {
+    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &'static str) -> fmt::Result {
         self.children.push(
             svg::Element::new("circle")
-                .set("cx", &cx)
-                .set("cy", &cy)
-                .set("r", &radius)
-                .set("fill-opacity", opacity),
+                .set(attr_name!("cx"), cx.into())
+                .set(attr_name!("cy"), cy.into())
+                .set(attr_name!("r"), radius.into())
+                .set(
+                    attr_name!("fill-opacity"),
+                    AttributeValue::from_static(opacity),
+                ),
         );
         Ok(())
     }
@@ -708,10 +754,10 @@ impl RenderBackend for ElementBackend {
     fn push_rect(&mut self, x: i64, y: i64, width: i64, height: i64) -> fmt::Result {
         self.children.push(
             svg::Element::new("rect")
-                .set("x", &x)
-                .set("y", &y)
-                .set("height", &height)
-                .set("width", &width),
+                .set(attr_name!("x"), x.into())
+                .set(attr_name!("y"), y.into())
+                .set(attr_name!("height"), height.into())
+                .set(attr_name!("width"), width.into()),
         );
         Ok(())
     }
@@ -726,12 +772,12 @@ impl RenderBackend for ElementBackend {
     ) -> fmt::Result {
         self.children.push(
             svg::Element::new("rect")
-                .set("x", &x)
-                .set("y", &y)
-                .set("height", &height)
-                .set("width", &width)
-                .set("rx", &radius)
-                .set("ry", &radius),
+                .set(attr_name!("x"), x.into())
+                .set(attr_name!("y"), y.into())
+                .set(attr_name!("height"), height.into())
+                .set(attr_name!("width"), width.into())
+                .set(attr_name!("rx"), radius.into())
+                .set(attr_name!("ry"), radius.into()),
         );
         Ok(())
     }
@@ -739,8 +785,8 @@ impl RenderBackend for ElementBackend {
     fn push_text(&mut self, x: i64, y: i64, text: &str) -> fmt::Result {
         self.children.push(
             svg::Element::new("text")
-                .set("x", &x)
-                .set("y", &y)
+                .set(attr_name!("x"), x.into())
+                .set(attr_name!("y"), y.into())
                 .text(text),
         );
         Ok(())
@@ -769,26 +815,33 @@ impl RenderBackend for RendererBackend<'_, '_> {
     fn push_transformed_child<N: Node + ?Sized>(
         &mut self,
         child: &N,
-        transform: &str,
+        transform: AttributeValue,
         h_dir: HDir,
         geo: &NodeGeometry,
     ) -> fmt::Result {
         let mut group = self.out.start_element("g")?;
-        group.attr("transform", transform)?;
+        group.attr(attr_name!("transform"), transform);
         group.finish()?;
         child.render_with_geometry(self.out, 0, 0, h_dir, geo)?;
         self.out.end_element("g")
     }
 
-    fn push_text_with_class(&mut self, x: i64, y: i64, text: &str, class: &str) -> fmt::Result {
+    fn push_text_with_class(
+        &mut self,
+        x: i64,
+        y: i64,
+        text: &str,
+        class: &'static str,
+    ) -> fmt::Result {
         self.out.text_element("text", text, |tag| {
-            tag.attr("class", class)?;
-            tag.attr("x", x)?;
-            tag.attr("y", y)
+            tag.attr(attr_name!("class"), AttributeValue::from_static(class));
+            tag.attr(attr_name!("x"), x.into());
+            tag.attr(attr_name!("y"), y.into());
+            Ok(())
         })
     }
 
-    fn push_path_with_class(&mut self, path: svg::PathData, class: &str) -> fmt::Result {
+    fn push_path_with_class(&mut self, path: svg::PathData, class: &'static str) -> fmt::Result {
         self.out.path_with_class(&path, class)
     }
 
@@ -796,21 +849,24 @@ impl RenderBackend for RendererBackend<'_, '_> {
         self.out.path(&path)
     }
 
-    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &str) -> fmt::Result {
+    fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &'static str) -> fmt::Result {
         let mut tag = self.out.start_element("circle")?;
-        tag.attr("cx", cx)?;
-        tag.attr("cy", cy)?;
-        tag.attr("r", radius)?;
-        tag.attr("fill-opacity", opacity)?;
+        tag.attr(attr_name!("cx"), cx.into());
+        tag.attr(attr_name!("cy"), cy.into());
+        tag.attr(attr_name!("r"), radius.into());
+        tag.attr(
+            attr_name!("fill-opacity"),
+            AttributeValue::from_static(opacity),
+        );
         tag.finish_empty()
     }
 
     fn push_rect(&mut self, x: i64, y: i64, width: i64, height: i64) -> fmt::Result {
         let mut rect = self.out.start_element("rect")?;
-        rect.attr("x", x)?;
-        rect.attr("y", y)?;
-        rect.attr("height", height)?;
-        rect.attr("width", width)?;
+        rect.attr(attr_name!("x"), x.into());
+        rect.attr(attr_name!("y"), y.into());
+        rect.attr(attr_name!("height"), height.into());
+        rect.attr(attr_name!("width"), width.into());
         rect.finish_empty()
     }
 
@@ -823,19 +879,20 @@ impl RenderBackend for RendererBackend<'_, '_> {
         radius: i64,
     ) -> fmt::Result {
         let mut rect = self.out.start_element("rect")?;
-        rect.attr("x", x)?;
-        rect.attr("y", y)?;
-        rect.attr("height", height)?;
-        rect.attr("width", width)?;
-        rect.attr("rx", radius)?;
-        rect.attr("ry", radius)?;
+        rect.attr(attr_name!("x"), x.into());
+        rect.attr(attr_name!("y"), y.into());
+        rect.attr(attr_name!("height"), height.into());
+        rect.attr(attr_name!("width"), width.into());
+        rect.attr(attr_name!("rx"), radius.into());
+        rect.attr(attr_name!("ry"), radius.into());
         rect.finish_empty()
     }
 
     fn push_text(&mut self, x: i64, y: i64, text: &str) -> fmt::Result {
         self.out.text_element("text", text, |tag| {
-            tag.attr("x", x)?;
-            tag.attr("y", y)
+            tag.attr(attr_name!("x"), x.into());
+            tag.attr(attr_name!("y"), y.into());
+            Ok(())
         })
     }
 
@@ -856,10 +913,10 @@ impl RenderBackend for RendererBackend<'_, '_> {
 /// This is the `svg::Element` counterpart to `render_group_with_geometry`.
 ///
 /// ```ignore
-/// # use std::collections::HashMap;
+/// # use railroad::Attributes;
 /// # use railroad::{NodeGeometry, notactuallysvg as svg, HDir};
 /// let group = draw_group_with_geometry(
-///     &HashMap::new(),
+///     &Attributes::new(),
 ///     "demo",
 ///     "Demo",
 ///     0,
@@ -870,8 +927,8 @@ impl RenderBackend for RendererBackend<'_, '_> {
 /// assert!(group.to_string().contains("<path"));
 /// ```
 fn draw_group_with_geometry(
-    attrs: &HashMap<String, String>,
-    class: &str,
+    attrs: &Attributes,
+    class: &'static str,
     name: &str,
     x: i64,
     y: i64,
@@ -882,7 +939,7 @@ fn draw_group_with_geometry(
     emit(&mut backend).expect("element backend is infallible");
     backend
         .finish_group(attrs, name, x, y, geo)
-        .set("class", class)
+        .set(attr_name!("class"), AttributeValue::from_static(class))
 }
 
 /// Stream a debug-aware `<g>` element from a shared emit closure.
@@ -890,13 +947,14 @@ fn draw_group_with_geometry(
 /// This helper keeps the streaming wrapper logic identical across nodes.
 ///
 /// ```ignore
-/// # use std::{collections::HashMap, fmt};
+/// # use std::fmt;
+/// # use railroad::Attributes;
 /// # use railroad::{NodeGeometry, notactuallysvg as svg, HDir};
 /// let mut out = String::new();
 /// let mut renderer = svg::Renderer::new(&mut out);
 /// render_group_with_geometry(
 ///     &mut renderer,
-///     &HashMap::new(),
+///     &Attributes::new(),
 ///     "demo",
 ///     "Demo",
 ///     0,
@@ -909,8 +967,8 @@ fn draw_group_with_geometry(
 #[allow(clippy::too_many_arguments)]
 fn render_group_with_geometry(
     out: &mut svg::Renderer<'_>,
-    attrs: &HashMap<String, String>,
-    class: &str,
+    attrs: &Attributes,
+    class: &'static str,
     name: &str,
     x: i64,
     y: i64,
@@ -918,8 +976,8 @@ fn render_group_with_geometry(
     emit: impl FnOnce(&mut RendererBackend<'_, '_>) -> fmt::Result,
 ) -> fmt::Result {
     let mut group = out.start_element("g")?;
-    group.attr_hashmap(attrs)?;
-    group.attr("class", class)?;
+    group.attr_hashmap(attrs);
+    group.attr(attr_name!("class"), AttributeValue::from_static(class));
     add_debug_attrs(&mut group, name, x, y, geo)?;
     group.finish()?;
 
@@ -944,7 +1002,7 @@ fn render_group_with_geometry(
 /// assert!(group.to_string().contains("class=\"demo\""));
 /// ```
 fn draw_class_group_with_geometry(
-    class: &str,
+    class: &'static str,
     name: &str,
     x: i64,
     y: i64,
@@ -954,7 +1012,8 @@ fn draw_class_group_with_geometry(
     let mut backend = ElementBackend::default();
     emit(&mut backend).expect("element backend is infallible");
 
-    let mut group = svg::Element::new("g").set("class", class);
+    let mut group =
+        svg::Element::new("g").set(attr_name!("class"), AttributeValue::from_static(class));
     for child in backend.children {
         group.push(child);
     }
@@ -980,7 +1039,7 @@ fn draw_class_group_with_geometry(
 /// ```
 fn render_class_group_with_geometry(
     out: &mut svg::Renderer<'_>,
-    class: &str,
+    class: &'static str,
     name: &str,
     x: i64,
     y: i64,
@@ -988,7 +1047,7 @@ fn render_class_group_with_geometry(
     emit: impl FnOnce(&mut RendererBackend<'_, '_>) -> fmt::Result,
 ) -> fmt::Result {
     let mut group = out.start_element("g")?;
-    group.attr("class", class)?;
+    group.attr(attr_name!("class"), AttributeValue::from_static(class));
     add_debug_attrs(&mut group, name, x, y, geo)?;
     group.finish()?;
 
@@ -1048,7 +1107,7 @@ fn render_debug_path(
     path: svg::PathData,
 ) -> fmt::Result {
     let mut tag = out.start_element("path")?;
-    tag.attr("d", path)?;
+    tag.attr(attr_name!("d"), path.into());
     add_debug_attrs(&mut tag, name, x, y, geo)?;
     tag.finish_empty()?;
     write_debug_overlay(out, x, y, geo)
@@ -1634,12 +1693,15 @@ impl Node for Debug {
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
         svg::Element::new("rect")
-            .set("x", &x)
-            .set("y", &y)
-            .set("height", &self.height())
-            .set("width", &self.width())
-            .set("class", "debug")
-            .set("style", Self::STYLE)
+            .set(attr_name!("x"), x.into())
+            .set(attr_name!("y"), y.into())
+            .set(attr_name!("height"), self.height().into())
+            .set(attr_name!("width"), self.width().into())
+            .set(attr_name!("class"), attr_value!("debug"))
+            .set(
+                attr_name!("style"),
+                AttributeValue::from_static(Self::STYLE),
+            )
             .debug("Debug", x, y, self)
     }
 
@@ -1652,12 +1714,15 @@ impl Node for Debug {
         geo: &NodeGeometry,
     ) -> fmt::Result {
         let mut rect = out.start_element("rect")?;
-        rect.attr("x", x)?;
-        rect.attr("y", y)?;
-        rect.attr("height", geo.height)?;
-        rect.attr("width", geo.width)?;
-        rect.attr("class", "debug")?;
-        rect.attr("style", Self::STYLE)?;
+        rect.attr(attr_name!("x"), x.into());
+        rect.attr(attr_name!("y"), y.into());
+        rect.attr(attr_name!("height"), geo.height.into());
+        rect.attr(attr_name!("width"), geo.width.into());
+        rect.attr(attr_name!("class"), attr_value!("debug"));
+        rect.attr(
+            attr_name!("style"),
+            AttributeValue::from_static(Self::STYLE),
+        );
         add_debug_attrs(&mut rect, "Debug", x, y, geo)?;
         rect.finish_empty()?;
         write_debug_overlay(out, x, y, geo)
@@ -1733,9 +1798,15 @@ impl Node for Empty {
 #[derive(Debug, Clone)]
 pub struct Diagram<N> {
     root: N,
-    extra_attributes: HashMap<String, String>,
+    extra_attributes: Attributes,
     extra_elements: Vec<svg::Element>,
 }
+
+impl_has_attributes!(
+    Diagram<N>,
+    extra_attributes,
+    "Custom attributes on the outer `<svg>` element."
+);
 
 impl<N> Diagram<N> {
     const PADDING: i64 = 10;
@@ -1756,7 +1827,7 @@ impl<N> Diagram<N> {
     pub fn new(root: N) -> Self {
         Self {
             root,
-            extra_attributes: HashMap::default(),
+            extra_attributes: Attributes::default(),
             extra_elements: Vec::default(),
         }
     }
@@ -1803,14 +1874,11 @@ impl<N> Diagram<N> {
     /// embedding in a raw HTML block in Markdown. Pass CSS source, not pre-escaped
     /// text or `<style>` markup.
     pub fn add_css(&mut self, css: &str) {
-        self.add_element(svg::Element::new("style").set("type", "text/css").text(css));
-    }
-
-    /// Return the entry for `key` in the outer `<svg>` element's attributes.
-    ///
-    /// Values supplied by the diagram take precedence over custom attributes.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.extra_attributes.entry(key)
+        self.add_element(
+            svg::Element::new("style")
+                .set(attr_name!("type"), attr_value!("text/css"))
+                .text(css),
+        );
     }
 
     /// Add an SVG element to be written before the root node.
@@ -1847,7 +1915,7 @@ where
     fn default() -> Self {
         Self {
             root: Default::default(),
-            extra_attributes: HashMap::default(),
+            extra_attributes: Attributes::default(),
             extra_elements: Vec::default(),
         }
     }
@@ -1888,24 +1956,36 @@ where
 
     fn draw_with_geometry(&self, x: i64, y: i64, h_dir: HDir, geo: &NodeGeometry) -> svg::Element {
         let mut e = svg::Element::new("svg")
-            .set_all(&self.extra_attributes)
-            .set("xmlns", "http://www.w3.org/2000/svg")
-            .set("xmlns:xlink", "http://www.w3.org/1999/xlink")
-            .set("class", "railroad")
-            .set("viewBox", &format!("0 0 {} {}", geo.width, geo.height));
+            .extend_attributes(&self.extra_attributes)
+            .set(
+                attr_name!("xmlns"),
+                attr_value!("http://www.w3.org/2000/svg"),
+            )
+            .set(
+                attr_name!("xmlns:xlink"),
+                attr_value!("http://www.w3.org/1999/xlink"),
+            )
+            .set(attr_name!("class"), attr_value!("railroad"))
+            .set(
+                attr_name!("viewBox"),
+                AttributeValue::from_string_unchecked(format!("0 0 {} {}", geo.width, geo.height)),
+            );
 
         #[cfg(feature = "visual-debug")]
         {
-            e = e.set("xmlns:railroad", "http://www.github.com/lukaslueg/railroad");
+            e = e.set(
+                attr_name!("xmlns:railroad"),
+                attr_value!("http://www.github.com/lukaslueg/railroad"),
+            );
         }
         for extra_ele in self.extra_elements.iter().cloned() {
             e = e.add(extra_ele);
         }
         e.add(
             svg::Element::new("rect")
-                .set("width", "100%")
-                .set("height", "100%")
-                .set("class", "railroad_canvas"),
+                .set(attr_name!("width"), attr_value!("100%"))
+                .set(attr_name!("height"), attr_value!("100%"))
+                .set(attr_name!("class"), attr_value!("railroad_canvas")),
         )
         .add(self.root.draw_with_geometry(
             x + Self::PADDING,
@@ -1924,13 +2004,25 @@ where
         geo: &NodeGeometry,
     ) -> fmt::Result {
         let mut svg_tag = out.start_element("svg")?;
-        svg_tag.attr_hashmap(&self.extra_attributes)?;
-        svg_tag.attr("xmlns", "http://www.w3.org/2000/svg")?;
-        svg_tag.attr("xmlns:xlink", "http://www.w3.org/1999/xlink")?;
-        svg_tag.attr("class", "railroad")?;
-        svg_tag.attr("viewBox", format_args!("0 0 {} {}", geo.width, geo.height))?;
+        svg_tag.attr_hashmap(&self.extra_attributes);
+        svg_tag.attr(
+            attr_name!("xmlns"),
+            attr_value!("http://www.w3.org/2000/svg"),
+        );
+        svg_tag.attr(
+            attr_name!("xmlns:xlink"),
+            attr_value!("http://www.w3.org/1999/xlink"),
+        );
+        svg_tag.attr(attr_name!("class"), attr_value!("railroad"));
+        svg_tag.attr(
+            attr_name!("viewBox"),
+            AttributeValue::from_string_unchecked(format!("0 0 {} {}", geo.width, geo.height)),
+        );
         #[cfg(feature = "visual-debug")]
-        svg_tag.attr("xmlns:railroad", "http://www.github.com/lukaslueg/railroad")?;
+        svg_tag.attr(
+            attr_name!("xmlns:railroad"),
+            attr_value!("http://www.github.com/lukaslueg/railroad"),
+        );
         svg_tag.finish()?;
 
         for extra in &self.extra_elements {
@@ -1938,9 +2030,9 @@ where
         }
 
         let mut rect = out.start_element("rect")?;
-        rect.attr("width", "100%")?;
-        rect.attr("height", "100%")?;
-        rect.attr("class", "railroad_canvas")?;
+        rect.attr(attr_name!("width"), attr_value!("100%"));
+        rect.attr(attr_name!("height"), attr_value!("100%"));
+        rect.attr(attr_name!("class"), attr_value!("railroad_canvas"));
         rect.finish_empty()?;
 
         self.root.render_with_geometry(
@@ -2229,20 +2321,16 @@ mod tests {
         }
     }
 
-    /// User-supplied attribute keys and values (via `.attr()`) must be escaped.
+    /// Attribute access rejects malformed names and the writer escapes values.
     #[test]
-    fn node_attr_no_injection() {
+    fn custom_attributes_validate_names_and_escape_values() {
         for payload in PAYLOADS {
-            // Dangerous value
-            let mut t = Terminal::new("x".to_owned());
-            t.attr("data-x".to_owned()).or_insert(payload.to_string());
-            let svg = format!("{}", Diagram::new(t));
-            assert_no_payload(&svg, payload);
-
-            // Dangerous key
-            let mut t = Terminal::new("x".to_owned());
-            t.attr(payload.to_string()).or_insert("value".to_owned());
-            let svg = format!("{}", Diagram::new(t));
+            let mut terminal = Terminal::new("x".to_owned());
+            assert!(terminal.try_attr(payload).is_err());
+            terminal
+                .attr(attr_name!("data-x"))
+                .or_insert(AttributeValue::try_from(*payload).unwrap());
+            let svg = Diagram::new(terminal).to_string();
             assert_no_payload(&svg, payload);
         }
     }
