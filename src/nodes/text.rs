@@ -21,8 +21,6 @@ impl_has_attributes!(
 impl Terminal {
     /// Construct a `Terminal` with the given visible label.
     ///
-    /// The label is XML-escaped when rendered.
-    ///
     /// # Example
     /// ```rust
     /// use railroad::*;
@@ -117,8 +115,6 @@ impl_has_attributes!(
 
 impl NonTerminal {
     /// Construct a `NonTerminal` with the given visible label.
-    ///
-    /// The label is XML-escaped when rendered.
     ///
     /// # Example
     /// ```rust
@@ -217,8 +213,6 @@ impl_has_attributes!(
 
 impl Comment {
     /// Construct a `Comment` with the given text.
-    ///
-    /// The text is XML-escaped when rendered.
     ///
     /// # Example
     /// ```rust

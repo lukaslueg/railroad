@@ -1873,6 +1873,8 @@ impl<N> Diagram<N> {
     /// CSS is XML-escaped as SVG text, including line breaks, so it survives
     /// embedding in a raw HTML block in Markdown. Pass CSS source, not pre-escaped
     /// text or `<style>` markup.
+    /// Each character forbidden by XML 1.0 is replaced with the Unicode
+    /// replacement character (U+FFFD).
     pub fn add_css(&mut self, css: &str) {
         self.add_element(
             svg::Element::new("style")

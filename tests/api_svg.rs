@@ -7,7 +7,7 @@ fn structured_content_encodes_line_breaks_and_raw_content_is_unchanged() {
         "first&#10;&#10;second&#10;tail"
     );
 
-    let raw = "<g>\n\n</g>\n";
+    let raw = "<g>\n\n\0\u{ffff}</g>\n";
     assert_eq!(
         svg::Element::new("g").raw_text(raw).to_string(),
         format!("<g>\n{raw}</g>\n")

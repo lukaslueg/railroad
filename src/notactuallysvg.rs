@@ -98,11 +98,12 @@
 use std::{
     borrow::Cow,
     fmt::{self, Write},
+    ops::Range,
 };
 
 #[cfg(feature = "visual-debug")]
 use crate::attr_value;
-use crate::{AttributeName, AttributeValue, Attributes, attr_name};
+use crate::{AttributeName, AttributeValue, Attributes, attr_name, attributes::is_xml_char};
 
 /// Quarter-circle corner directions for [`PathData::arc`].
 ///
@@ -198,10 +199,6 @@ pub struct StartTag<'a, 'b> {
     attributes: Vec<(AttributeName, AttributeValue)>,
 }
 
-struct EscapingWriter<'a> {
-    out: &'a mut dyn fmt::Write,
-}
-
 impl<'a> Renderer<'a> {
     /// Create a renderer that writes SVG markup into `out`.
     pub fn new(out: &'a mut dyn fmt::Write) -> Self {
@@ -250,10 +247,12 @@ impl<'a> Renderer<'a> {
         self.out.write_str(">\n")
     }
 
-    /// Write text using [`encode_minimal`] escaping and line-ending normalization.
+    /// Write XML-escaped text with the line-ending normalization of [`encode_minimal`].
+    ///
+    /// Each character forbidden by XML 1.0 is replaced with the Unicode
+    /// replacement character (U+FFFD).
     pub fn write_text(&mut self, text: &str) -> fmt::Result {
-        let mut escaping = EscapingWriter { out: self.out };
-        escaping.write_str(text)
+        write_escaped(self.out, text, EscapeContext::Text)
     }
 
     /// Write raw text without any escaping.
@@ -297,7 +296,7 @@ impl<'a> Renderer<'a> {
         tag.finish_empty()
     }
 
-    /// Write an element containing XML-escaped text.
+    /// Write an element containing text escaped by [`Self::write_text`].
     ///
     /// The `configure` callback may add attributes to the opening tag before the
     /// element is closed.
@@ -398,7 +397,7 @@ impl StartTag<'_, '_> {
             self.renderer.out.write_char(' ')?;
             self.renderer.out.write_str(key.as_str())?;
             self.renderer.out.write_str("=\"")?;
-            write_escaped_minimal(self.renderer.out, value.as_str())?;
+            write_escaped(self.renderer.out, value.as_str(), EscapeContext::Attribute)?;
             self.renderer.out.write_char('"')?;
         }
         Ok(())
@@ -433,12 +432,6 @@ impl StartTag<'_, '_> {
     pub fn finish_empty(mut self) -> fmt::Result {
         self.write_attributes()?;
         self.renderer.out.write_str("/>\n")
-    }
-}
-
-impl fmt::Write for EscapingWriter<'_> {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        write_escaped_minimal(self.out, s)
     }
 }
 
@@ -743,9 +736,10 @@ impl Element {
 
     /// Set the element's text content, written before its children.
     ///
-    /// The text is XML-escaped using [`encode_minimal`], including line-ending
-    /// normalization, so it cannot introduce blank lines that terminate a raw
-    /// HTML block in Markdown.
+    /// The text is XML-escaped with the line-ending normalization of [`encode_minimal`],
+    /// so it cannot introduce blank lines that terminate a raw HTML block in Markdown.
+    /// Each character forbidden by XML 1.0 is replaced with the Unicode
+    /// replacement character (U+FFFD).
     ///
     /// ```rust
     /// use railroad::svg;
@@ -761,7 +755,7 @@ impl Element {
     /// ```
     #[must_use]
     pub fn text(mut self, text: &str) -> Self {
-        self.text = Some(encode_minimal(text).into_owned());
+        self.text = Some(encode_escaped(text, EscapeContext::Text).into_owned());
         self
     }
 
@@ -958,32 +952,49 @@ impl ::std::fmt::Display for Element {
     }
 }
 
-fn minimal_entity(c: char) -> Option<&'static str> {
-    match c {
-        '"' => Some("&quot;"),
-        '&' => Some("&amp;"),
-        '<' => Some("&lt;"),
-        '>' => Some("&gt;"),
-        '\'' => Some("&#x27;"),
-        '\n' => Some("&#10;"),
-        '\r' => Some("&#10;"),
-        _ => None,
-    }
+enum EscapeContext {
+    Text,
+    Attribute,
 }
 
-fn write_escaped_minimal(f: &mut (impl fmt::Write + ?Sized), inp: &str) -> fmt::Result {
-    let mut last_idx = 0;
+fn escape_replacements(
+    inp: &str,
+    context: EscapeContext,
+) -> impl Iterator<Item = (Range<usize>, &'static str)> + '_ {
     let mut chars = inp.char_indices().peekable();
-    while let Some((idx, c)) = chars.next() {
-        if let Some(entity) = minimal_entity(c) {
-            f.write_str(&inp[last_idx..idx])?;
-            f.write_str(entity)?;
-            last_idx = idx + 1;
+    std::iter::from_fn(move || {
+        while let Some((start, c)) = chars.next() {
+            let replacement = match c {
+                '"' => "&quot;",
+                '&' => "&amp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '\'' => "&#x27;",
+                '\n' | '\r' => "&#10;",
+                _ if matches!(context, EscapeContext::Text) && !is_xml_char(c as u32) => "\u{fffd}",
+                _ => continue,
+            };
+            let mut end = start + c.len_utf8();
             if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
                 chars.next();
-                last_idx += 1;
+                end += 1;
             }
+            return Some((start..end, replacement));
         }
+        None
+    })
+}
+
+fn write_escaped(
+    f: &mut (impl fmt::Write + ?Sized),
+    inp: &str,
+    context: EscapeContext,
+) -> fmt::Result {
+    let mut last_idx = 0;
+    for (range, replacement) in escape_replacements(inp, context) {
+        f.write_str(&inp[last_idx..range.start])?;
+        f.write_str(replacement)?;
+        last_idx = range.end;
     }
     f.write_str(&inp[last_idx..])
 }
@@ -992,6 +1003,10 @@ fn write_escaped_minimal(f: &mut (impl fmt::Write + ?Sized), inp: &str) -> fmt::
 ///
 /// CRLF and CR are normalized to LF, as in HTML source. Line breaks use character
 /// references to avoid blank lines that would terminate a raw HTML block in Markdown.
+///
+/// The caller is responsible for ensuring that the input contains only characters
+/// allowed by XML 1.0. Use [`Element::text`] or [`Renderer::write_text`] to replace
+/// forbidden characters in text content.
 ///
 /// Returns [`Cow::Borrowed`] when no escaping is required.
 ///
@@ -1005,19 +1020,16 @@ fn write_escaped_minimal(f: &mut (impl fmt::Write + ?Sized), inp: &str) -> fmt::
 /// ```
 #[must_use]
 pub fn encode_minimal(inp: &str) -> Cow<'_, str> {
+    encode_escaped(inp, EscapeContext::Attribute)
+}
+
+fn encode_escaped(inp: &str, context: EscapeContext) -> Cow<'_, str> {
     let mut buf = String::new();
     let mut last_idx = 0;
-    let mut chars = inp.char_indices().peekable();
-    while let Some((idx, c)) = chars.next() {
-        if let Some(entity) = minimal_entity(c) {
-            buf.push_str(&inp[last_idx..idx]);
-            buf.push_str(entity);
-            last_idx = idx + 1;
-            if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
-                chars.next();
-                last_idx += 1;
-            }
-        }
+    for (range, replacement) in escape_replacements(inp, context) {
+        buf.push_str(&inp[last_idx..range.start]);
+        buf.push_str(replacement);
+        last_idx = range.end;
     }
     if buf.is_empty() {
         Cow::Borrowed(inp)

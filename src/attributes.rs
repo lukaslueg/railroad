@@ -309,15 +309,19 @@ const fn is_valid_attribute_value(value: &str) -> bool {
     let mut index = 0;
     while index < bytes.len() {
         let (code, width) = code_point_at(bytes, index);
-        if !matches!(
-            code,
-            0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF
-        ) {
+        if !is_xml_char(code) {
             return false;
         }
         index += width;
     }
     true
+}
+
+pub(crate) const fn is_xml_char(code: u32) -> bool {
+    matches!(
+        code,
+        0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF
+    )
 }
 
 // The callers pass valid UTF-8 from a str and advance by one code point at a time.

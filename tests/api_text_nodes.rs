@@ -1,10 +1,24 @@
 mod common;
 
 use railroad::{
-    Comment, Diagram, HasAttributes, HorizontalGrid, NonTerminal, Terminal, attr_name, attr_value,
+    Comment, Diagram, HasAttributes, HorizontalGrid, Node, NonTerminal, Terminal, attr_name,
+    attr_value, svg::HDir,
 };
 
 use crate::common::boxed;
+
+#[test]
+fn terminal_replaces_xml_forbidden_characters_in_both_serializers() {
+    let label = "\0λ<&>\u{ffff}\r\n\t🦀\u{b}\u{fffe}";
+    let escaped_label = "�λ&lt;&amp;&gt;�&#10;\t🦀��";
+    let diagram = Diagram::new(Terminal::new(label.to_owned()));
+
+    let streamed = diagram.to_string();
+    let from_elements = diagram.draw(0, 0, HDir::LTR).to_string();
+    for (backend, svg) in [("renderer", streamed), ("element tree", from_elements)] {
+        assert!(svg.contains(escaped_label), "{backend}: {svg:?}");
+    }
+}
 
 #[test]
 fn text_nodes_escape_content_and_forward_representative_attributes() {

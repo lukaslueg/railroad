@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `svg::StartTag::attr` now takes an `AttributeName` and an `AttributeValue`.
 - `svg::Element::set` and `set_all` now take validated `AttributeName` and `AttributeValue` pairs.
 - Escape line breaks in SVG text, attributes, and CSS to support embedding in CommonMark HTML blocks
+- Replace XML 1.0 forbidden characters in SVG text with U+FFFD
 - Keep the vertical connector and return rail separate in `Stack` when the last row is slightly wider than an earlier row
 - Avoid repeated geometry measurements when sizing or drawing nested `LabeledBox` nodes
 - Preserve the SVG aspect ratio when fitting PNGs, including for fractional source dimensions
