@@ -1,38 +1,51 @@
 #![cfg(feature = "resvg")]
 
 use railroad::{
-    Continuation, ContinuationEnd, ContinuationStart, Diagram, Node, Sequence, Stylesheet,
-    Terminal,
+    Diagram, Terminal,
     render::{self, FitTo},
-    resvg::tiny_skia::Pixmap,
+    resvg::tiny_skia::{ColorU8, Pixmap},
 };
 
-const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+#[test]
+fn png_contains_styled_terminal_and_monospace_text() {
+    let mut diagram = Diagram::new(Terminal::new("BEGIN".to_owned()));
+    diagram.add_css(
+        "g.terminal > rect { fill: #35a46f; }
+         g.terminal > text { fill: #db2763; font: 14px monospace; text-anchor: middle; }",
+    );
+
+    let png = render::to_png(&diagram.to_string(), &FitTo::MaxWidth(256)).unwrap();
+    let pixmap = Pixmap::decode_png(&png).unwrap();
+
+    let terminal_fill = ColorU8::from_rgba(0x35, 0xa4, 0x6f, 255).premultiply();
+    let text_fill = ColorU8::from_rgba(0xdb, 0x27, 0x63, 255).premultiply();
+    assert!(
+        pixmap.pixels().contains(&terminal_fill),
+        "missing terminal fill"
+    );
+    assert!(
+        pixmap.pixels().contains(&text_fill),
+        "missing monospace text fill (requires an installed monospace font)"
+    );
+}
 
 #[test]
-fn render_to_png_produces_png_output() {
-    let svg = Diagram::new_with_stylesheet(
-        Sequence::<Box<dyn Node>>::new(vec![
-            Box::new(ContinuationStart),
-            Box::new(Terminal::new("BEGIN".to_owned())),
-            Box::new(Continuation),
-            Box::new(Terminal::new("END".to_owned())),
-            Box::new(ContinuationEnd),
-        ]),
-        &Stylesheet::LightRendersafe,
-    )
-    .to_string();
+fn png_contains_embedded_png_image() {
+    // The embedded 1x1 PNG contains a single opaque #2468ad pixel.
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+        width="1" height="1">
+        <image width="1" height="1"
+            xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQyVgLAAHtAToq8Ev5AAAAAElFTkSuQmCC"/>
+    </svg>"#;
+    let png = render::to_png(svg, &FitTo::MaxWidth(1)).unwrap();
+    let pixmap = Pixmap::decode_png(&png).unwrap();
 
-    let png = render::to_png(
-        &svg,
-        &FitTo::MaxSize {
-            width: 128,
-            height: 128,
-        },
-    )
-    .unwrap();
-
-    assert!(png.starts_with(PNG_MAGIC));
+    let image_fill = ColorU8::from_rgba(0x24, 0x68, 0xad, 255).premultiply();
+    assert_eq!(
+        pixmap.pixel(0, 0),
+        Some(image_fill),
+        "missing embedded PNG pixel"
+    );
 }
 
 #[test]
