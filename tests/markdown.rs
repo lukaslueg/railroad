@@ -4,7 +4,9 @@
 //! `cargo test --no-default-features --test markdown write_html_fixtures -- --ignored`
 
 use pulldown_cmark::{Parser, html};
-use railroad::{Diagram, Link, Node, Stylesheet, Terminal, svg};
+use railroad::{
+    Diagram, HasAttributes, Link, Node, Stylesheet, Terminal, attr_name, attr_value, svg,
+};
 
 const STYLESHEETS: [(&str, Stylesheet); 8] = [
     ("light", Stylesheet::Light),
@@ -32,9 +34,9 @@ impl Node for CustomText {
     }
     fn draw(&self, x: i64, y: i64, _: svg::HDir) -> svg::Element {
         svg::Element::new("text")
-            .set("x", &x)
-            .set("y", &y)
-            .set("data-note", "first\r\n\r\nsecond")
+            .set(attr_name!("x"), x.into())
+            .set(attr_name!("y"), y.into())
+            .set(attr_name!("data-note"), attr_value!("first\r\n\r\nsecond"))
             .text("first\n\n**second**")
     }
 }
@@ -61,8 +63,8 @@ fn diagrams() -> Vec<(String, Diagram<Box<dyn Node>>)> {
     ];
     let mut multiline_attribute = Diagram::new(terminal());
     multiline_attribute
-        .attr("data-note".to_owned())
-        .or_insert("first\r\n\r\nsecond".to_owned());
+        .attr(attr_name!("data-note"))
+        .or_insert(attr_value!("first\r\n\r\nsecond"));
     diagrams.push(("multiline-attribute".to_owned(), multiline_attribute));
     let mut custom_css = Diagram::new(terminal());
     custom_css.add_css(

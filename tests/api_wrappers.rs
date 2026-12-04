@@ -1,8 +1,9 @@
 mod common;
 
 use railroad::{
-    Alignment, Annotation, Comment, Diagram, Empty, HorizontalAlignment, LabeledBox, Link,
-    LinkTarget, Node, Optional, Repeat, Terminal, VerticalAlignment, svg,
+    Alignment, Annotation, Comment, Diagram, Empty, HasAttributes, HorizontalAlignment, LabeledBox,
+    Link, LinkTarget, Node, Optional, Repeat, Terminal, VerticalAlignment, attr_name, attr_value,
+    svg,
 };
 
 #[test]
@@ -12,8 +13,8 @@ fn link_wraps_inner_node_and_emits_target_attributes() {
         "https://example.com/?a=1&b=2".to_owned(),
     );
     link.set_target(Some(LinkTarget::Parent));
-    link.attr("data-kind".to_owned())
-        .or_insert("external".to_owned());
+    link.attr(attr_name!("data-kind"))
+        .or_insert(attr_value!("external"));
 
     let svg = Diagram::new(link).to_string();
 

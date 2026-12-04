@@ -44,8 +44,12 @@ impl Vocabulary {
         // Explicit dimensions preserve a consistent scale when images are embedded.
         let width = diagram.width().to_string();
         let height = diagram.height().to_string();
-        diagram.attr("width".to_owned()).or_insert(width);
-        diagram.attr("height".to_owned()).or_insert(height);
+        diagram
+            .attr(attr_name!("width"))
+            .or_insert(AttributeValue::try_from(width).unwrap());
+        diagram
+            .attr(attr_name!("height"))
+            .or_insert(AttributeValue::try_from(height).unwrap());
         diagram.add_element(svg::Element::new("title").text(description));
         self.images
             .push((format!("{slug}.svg"), format!("{diagram}\n")));

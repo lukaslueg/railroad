@@ -1,12 +1,8 @@
-use std::{
-    cmp,
-    collections::{self, HashMap},
-    fmt, iter,
-};
+use std::{cmp, fmt, iter};
 
 use crate::{
-    ARC_RADIUS, HDir, Node, NodeGeometry, RenderBackend, draw_group_with_geometry,
-    render_group_with_geometry, svg,
+    ARC_RADIUS, Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
+    attributes::impl_has_attributes, draw_group_with_geometry, render_group_with_geometry, svg,
 };
 
 /// A horizontal group of elements, connected from left to right.
@@ -16,8 +12,14 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct Sequence<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Sequence<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Sequence<N> {
     const SPACING: i64 = 10;
@@ -65,13 +67,6 @@ impl<N> Sequence<N> {
         self.children
     }
 
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
-    }
-
     /// Emit sequence children and their connecting segments in a single shared pass.
     fn emit_with_geometry<B: RenderBackend>(
         &self,
@@ -113,7 +108,7 @@ impl<N> Default for Sequence<N> {
     fn default() -> Self {
         Self {
             children: Vec::new(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -162,8 +157,8 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let mut g = svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "sequence");
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("sequence"));
         let mut running_x = 0;
         for child in &self.children {
             g.push(child.draw(
@@ -252,8 +247,14 @@ where
 #[derive(Debug, Clone)]
 pub struct Subsequence<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Subsequence<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Subsequence<N> {
     const SPACING: i64 = 10;
@@ -273,7 +274,7 @@ impl<N> Subsequence<N> {
     pub fn new(children: Vec<N>) -> Self {
         Self {
             children,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 
@@ -287,13 +288,6 @@ impl<N> Subsequence<N> {
     #[must_use]
     pub fn into_inner(self) -> Vec<N> {
         self.children
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     fn routing_width(child: &NodeGeometry) -> i64 {
@@ -509,8 +503,14 @@ impl<N: Node> Node for Subsequence<N> {
 #[derive(Debug, Clone)]
 pub struct Stack<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Stack<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Stack<N> {
     const SPACING: i64 = 10;
@@ -549,13 +549,6 @@ impl<N> Stack<N> {
     #[must_use]
     pub fn into_inner(self) -> Vec<N> {
         self.children
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Emit the stack connectors and children once for both render backends.
@@ -682,7 +675,7 @@ impl<N> Default for Stack<N> {
     fn default() -> Self {
         Self {
             children: Vec::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -716,8 +709,8 @@ where
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let left_p = self.left_padding();
         let mut g = svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "stack")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("stack"))
             .add(
                 svg::PathData::new(h_dir)
                     .move_to(x, y + self.entry_height())
@@ -841,8 +834,14 @@ where
 #[derive(Debug, Clone)]
 pub struct Choice<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Choice<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> Choice<N> {
     const SPACING: i64 = 10;
@@ -874,13 +873,6 @@ impl<N> Choice<N> {
     pub fn push(&mut self, child: N) -> &mut Self {
         self.children.push(child);
         self
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Unwrap this choice, returning the children in order.
@@ -1020,7 +1012,7 @@ impl<N> Default for Choice<N> {
     fn default() -> Self {
         Self {
             children: Vec::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -1069,8 +1061,8 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let mut g = svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "choice");
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("choice"));
 
         g.push(
             svg::PathData::new(h_dir)
@@ -1261,8 +1253,14 @@ struct MultiChoiceLayout {
 #[derive(Debug, Clone)]
 pub struct MultiChoice<N> {
     columns: Vec<Vec<N>>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    MultiChoice<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> MultiChoice<N> {
     const SPACING: i64 = 10;
@@ -1284,13 +1282,6 @@ impl<N> MultiChoice<N> {
     pub fn push_column(&mut self, column: Vec<N>) -> &mut Self {
         self.columns.push(column);
         self
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Unwrap this multi-choice, returning the columns in order.
@@ -1790,7 +1781,7 @@ impl<N> Default for MultiChoice<N> {
     fn default() -> Self {
         Self {
             columns: Vec::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }

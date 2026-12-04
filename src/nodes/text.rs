@@ -1,19 +1,22 @@
-use std::{
-    collections::{self, HashMap},
-    fmt,
-};
+use std::fmt;
 
 use crate::{
-    HDir, Node, NodeGeometry, RenderBackend, emit_text_box, render_group_with_geometry, svg,
-    text_width,
+    Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
+    attributes::impl_has_attributes, emit_text_box, render_group_with_geometry, svg, text_width,
 };
 
 /// A literal token, drawn as a rectangle with rounded corners.
 #[derive(Debug, Clone)]
 pub struct Terminal {
     label: String,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Terminal,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl Terminal {
     /// Construct a `Terminal` with the given visible label.
@@ -31,15 +34,8 @@ impl Terminal {
     pub fn new(label: String) -> Self {
         Self {
             label,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Emit the terminal box and centered label through the chosen backend.
@@ -67,19 +63,19 @@ impl Node for Terminal {
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
         let r = svg::Element::new("rect")
-            .set("x", &x)
-            .set("y", &y)
-            .set("height", &self.height())
-            .set("width", &self.width())
-            .set("rx", "10")
-            .set("ry", "10");
+            .set(attr_name!("x"), x.into())
+            .set(attr_name!("y"), y.into())
+            .set(attr_name!("height"), self.height().into())
+            .set(attr_name!("width"), self.width().into())
+            .set(attr_name!("rx"), attr_value!("10"))
+            .set(attr_name!("ry"), attr_value!("10"));
         let t = svg::Element::new("text")
-            .set("x", &(x + self.width() / 2))
-            .set("y", &(y + self.entry_height() + 5))
+            .set(attr_name!("x"), (x + self.width() / 2).into())
+            .set(attr_name!("y"), (y + self.entry_height() + 5).into())
             .text(&self.label);
         svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "terminal")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("terminal"))
             .debug("terminal", x, y, self)
             .add(r)
             .add(t)
@@ -110,8 +106,14 @@ impl Node for Terminal {
 #[derive(Debug, Clone)]
 pub struct NonTerminal {
     label: String,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    NonTerminal,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl NonTerminal {
     /// Construct a `NonTerminal` with the given visible label.
@@ -129,15 +131,8 @@ impl NonTerminal {
     pub fn new(label: String) -> Self {
         Self {
             label,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
-    }
-
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 
     /// Emit the non-terminal box and centered label through the chosen backend.
@@ -165,20 +160,20 @@ impl Node for NonTerminal {
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
         svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "nonterminal")
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("nonterminal"))
             .debug("NonTerminal", x, y, self)
             .add(
                 svg::Element::new("rect")
-                    .set("x", &x)
-                    .set("y", &y)
-                    .set("height", &self.height())
-                    .set("width", &self.width()),
+                    .set(attr_name!("x"), x.into())
+                    .set(attr_name!("y"), y.into())
+                    .set(attr_name!("height"), self.height().into())
+                    .set(attr_name!("width"), self.width().into()),
             )
             .add(
                 svg::Element::new("text")
-                    .set("x", &(x + self.width() / 2))
-                    .set("y", &(y + self.entry_height() + 5))
+                    .set(attr_name!("x"), (x + self.width() / 2).into())
+                    .set(attr_name!("y"), (y + self.entry_height() + 5).into())
                     .text(&self.label),
             )
     }
@@ -211,8 +206,14 @@ impl Node for NonTerminal {
 #[derive(Debug, Clone)]
 pub struct Comment {
     text: String,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    Comment,
+    attributes,
+    "Custom attributes on the `<text>` element."
+);
 
 impl Comment {
     /// Construct a `Comment` with the given text.
@@ -230,15 +231,8 @@ impl Comment {
     pub fn new(text: String) -> Self {
         Self {
             text,
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
-    }
-
-    /// Return the entry for `key` in the `<text>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
     }
 }
 
@@ -255,10 +249,10 @@ impl Node for Comment {
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
         svg::Element::new("text")
-            .set_all(&self.attributes)
-            .set("class", "comment")
-            .set("x", &(x + self.width() / 2))
-            .set("y", &(y + 15))
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("comment"))
+            .set(attr_name!("x"), (x + self.width() / 2).into())
+            .set(attr_name!("y"), (y + 15).into())
             .text(&self.text)
             .debug("Comment", x, y, self)
     }
@@ -272,10 +266,10 @@ impl Node for Comment {
         geo: &NodeGeometry,
     ) -> fmt::Result {
         let mut text = out.start_element("text")?;
-        text.attr_hashmap(&self.attributes)?;
-        text.attr("class", "comment")?;
-        text.attr("x", x + geo.width / 2)?;
-        text.attr("y", y + 15)?;
+        text.attr_hashmap(&self.attributes);
+        text.attr(attr_name!("class"), attr_value!("comment"));
+        text.attr(attr_name!("x"), (x + geo.width / 2).into());
+        text.attr(attr_name!("y"), (y + 15).into());
         crate::add_debug_attrs(&mut text, "Comment", x, y, geo)?;
         text.finish()?;
         out.write_text(&self.text)?;

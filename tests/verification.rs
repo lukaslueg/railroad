@@ -7,7 +7,7 @@
 
 use std::sync::OnceLock;
 
-use railroad::Node;
+use railroad::{HasAttributes, Node, attr_name, attr_value};
 
 fn init_verifier() -> &'static railroad_verification::Verifier {
     static VERIFIER: OnceLock<railroad_verification::Verifier> = OnceLock::new();
@@ -188,14 +188,17 @@ fn diagram_owned_attributes_take_precedence() {
     let mut diagram = railroad::Diagram::new(term!("one"));
     for key in ["xmlns", "xmlns:xlink", "class", "viewBox"] {
         diagram
-            .attr(key.to_owned())
-            .or_insert("overridden".to_owned());
+            .try_attr(key)
+            .unwrap()
+            .or_insert(attr_value!("overridden"));
     }
     #[cfg(feature = "visual-debug")]
     diagram
-        .attr("xmlns:railroad".to_owned())
-        .or_insert("overridden".to_owned());
-    diagram.attr("id".to_owned()).or_insert("kept".to_owned());
+        .attr(attr_name!("xmlns:railroad"))
+        .or_insert(attr_value!("overridden"));
+    diagram
+        .attr(attr_name!("id"))
+        .or_insert(attr_value!("kept"));
     for svg in renderings(&diagram) {
         assert!(!svg.contains("overridden"));
         assert!(svg.contains("id=\"kept\""));
@@ -215,9 +218,10 @@ fn diagram_owned_attributes_take_precedence() {
 #[test]
 fn link_owned_attributes_take_precedence() {
     let mut link = lnk!(term!("one"));
-    link.attr("xlink:href".to_owned())
-        .or_insert("overridden".to_owned());
-    link.attr("target".to_owned()).or_insert("_top".to_owned());
+    link.attr(attr_name!("xlink:href"))
+        .or_insert(attr_value!("overridden"));
+    link.attr(attr_name!("target"))
+        .or_insert(attr_value!("_top"));
     for (target, expected) in [
         (Some(railroad::LinkTarget::Parent), "_parent"),
         (None, "_top"),
@@ -237,8 +241,9 @@ fn comment_owned_coordinates_take_precedence() {
     let mut comment = cmt!("one");
     for key in ["x", "y"] {
         comment
-            .attr(key.to_owned())
-            .or_insert("overridden".to_owned());
+            .try_attr(key)
+            .unwrap()
+            .or_insert(attr_value!("overridden"));
     }
     for svg in renderings(&comment) {
         assert!(!svg.contains("overridden"));
@@ -253,11 +258,11 @@ fn node_owned_classes_and_debug_attributes_take_precedence() {
         ($node:expr, $class:literal) => {{
             let mut node = $node;
             let class = node
-                .attr("class".to_owned())
-                .or_insert("overridden".to_owned());
+                .attr(attr_name!("class"))
+                .or_insert(attr_value!("overridden"));
             assert_eq!(class.as_str(), "overridden");
-            node.attr("data-test".to_owned())
-                .or_insert("a&\"b".to_owned());
+            node.attr(attr_name!("data-test"))
+                .or_insert(attr_value!("a&\"b"));
             #[cfg(feature = "visual-debug")]
             for key in [
                 "railroad:type",
@@ -267,7 +272,9 @@ fn node_owned_classes_and_debug_attributes_take_precedence() {
                 "railroad:height",
                 "railroad:width",
             ] {
-                node.attr(key.to_owned()).or_insert("overridden".to_owned());
+                node.try_attr(key)
+                    .unwrap()
+                    .or_insert(attr_value!("overridden"));
             }
             for svg in renderings(&node) {
                 let tag = svg.lines().next().unwrap();

@@ -1,6 +1,9 @@
 mod common;
 
-use railroad::{Choice, Debug, Diagram, Empty, MultiChoice, Node, Stack, Subsequence, Terminal};
+use railroad::{
+    Choice, Debug, Diagram, Empty, HasAttributes, MultiChoice, Node, Stack, Subsequence, Terminal,
+    attr_name, attr_value,
+};
 
 use crate::common::boxed;
 
@@ -34,8 +37,8 @@ fn stack_and_choice_render_container_markup_and_children() {
         Terminal::new("bottom".to_owned()),
     ]);
     stack
-        .attr("data-layout".to_owned())
-        .or_insert("stack".to_owned());
+        .attr(attr_name!("data-layout"))
+        .or_insert(attr_value!("stack"));
     let stack_svg = Diagram::new(stack).to_string();
     assert!(stack_svg.contains("class=\"stack\""));
     assert!(stack_svg.contains("data-layout=\"stack\""));
@@ -48,8 +51,8 @@ fn stack_and_choice_render_container_markup_and_children() {
         boxed(Empty),
     ]);
     choice
-        .attr("data-layout".to_owned())
-        .or_insert("choice".to_owned());
+        .attr(attr_name!("data-layout"))
+        .or_insert(attr_value!("choice"));
     let choice_svg = Diagram::new(choice).to_string();
     assert!(choice_svg.contains("class=\"choice\""));
     assert!(choice_svg.contains("data-layout=\"choice\""));
@@ -91,8 +94,8 @@ fn multichoice_renders_container_markup_and_children() {
         vec![boxed(Terminal::new("green".to_owned()))],
     ]);
     multichoice
-        .attr("data-layout".to_owned())
-        .or_insert("multichoice".to_owned());
+        .attr(attr_name!("data-layout"))
+        .or_insert(attr_value!("multichoice"));
 
     let svg = Diagram::new(multichoice).to_string();
 

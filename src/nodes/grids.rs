@@ -1,19 +1,22 @@
-use std::{
-    cmp,
-    collections::{self, HashMap},
-    fmt, iter,
-};
+use std::{cmp, fmt, iter};
 
 use crate::{
-    HDir, Node, NodeGeometry, RenderBackend, draw_group_with_geometry, render_group_with_geometry,
+    Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
+    attributes::impl_has_attributes, draw_group_with_geometry, render_group_with_geometry,
 };
 
 /// A vertical group of unconnected elements.
 #[derive(Debug, Clone)]
 pub struct VerticalGrid<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    VerticalGrid<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> VerticalGrid<N> {
     const SPACING: i64 = crate::ARC_RADIUS;
@@ -42,13 +45,6 @@ impl<N> VerticalGrid<N> {
         self.children
     }
 
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
-    }
-
     /// Emit all children in top-to-bottom order using cached geometry.
     fn emit_with_geometry<B: RenderBackend>(
         &self,
@@ -74,7 +70,7 @@ impl<N> Default for VerticalGrid<N> {
     fn default() -> Self {
         Self {
             children: Vec::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -101,8 +97,8 @@ impl<N: Node> Node for VerticalGrid<N> {
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> crate::svg::Element {
         let mut g = crate::svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "verticalgrid");
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("verticalgrid"));
         let mut running_y = y;
         for child in &self.children {
             g.push(child.draw(x, running_y, h_dir));
@@ -169,8 +165,14 @@ impl<N: Node> Node for VerticalGrid<N> {
 #[derive(Debug, Clone)]
 pub struct HorizontalGrid<N> {
     children: Vec<N>,
-    attributes: HashMap<String, String>,
+    attributes: Attributes,
 }
+
+impl_has_attributes!(
+    HorizontalGrid<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
 
 impl<N> HorizontalGrid<N> {
     const SPACING: i64 = crate::ARC_RADIUS;
@@ -199,13 +201,6 @@ impl<N> HorizontalGrid<N> {
         self.children
     }
 
-    /// Return the entry for `key` in the outer `<g>` element's attributes.
-    ///
-    /// Attributes set during drawing, including `class`, take precedence over custom values.
-    pub fn attr(&mut self, key: String) -> collections::hash_map::Entry<'_, String, String> {
-        self.attributes.entry(key)
-    }
-
     /// Emit all children in left-to-right order using cached geometry.
     fn emit_with_geometry<B: RenderBackend>(
         &self,
@@ -231,7 +226,7 @@ impl<N> Default for HorizontalGrid<N> {
     fn default() -> Self {
         Self {
             children: Vec::default(),
-            attributes: HashMap::default(),
+            attributes: Attributes::default(),
         }
     }
 }
@@ -261,8 +256,8 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> crate::svg::Element {
         let mut g = crate::svg::Element::new("g")
-            .set_all(&self.attributes)
-            .set("class", "horizontalgrid");
+            .extend_attributes(&self.attributes)
+            .set(attr_name!("class"), attr_value!("horizontalgrid"));
         let mut running_x = x;
         for child in &self.children {
             g.push(child.draw(running_x, y, h_dir));

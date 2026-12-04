@@ -1,6 +1,4 @@
-use std::collections::HashMap;
-
-use railroad::svg;
+use railroad::{AttributeName, AttributeValue, Attributes, attr_name, attr_value, svg};
 
 #[test]
 fn structured_content_encodes_line_breaks_and_raw_content_is_unchanged() {
@@ -28,12 +26,14 @@ fn renderer_escapes_content_and_rejects_invalid_tag_names() {
     let mut renderer = svg::Renderer::new(&mut out);
     renderer
         .text_element("text", "a < b & c", |tag| {
-            tag.attr("data-note", "\"quoted\" & tagged")
+            tag.attr(attr_name!("data-note"), attr_value!("\"quoted\" & tagged"));
+            Ok(())
         })
         .unwrap();
     renderer
         .raw_text_element("style", "text { fill: red < blue; }", |tag| {
-            tag.attr("type", "text/css")
+            tag.attr(attr_name!("type"), attr_value!("text/css"));
+            Ok(())
         })
         .unwrap();
 
@@ -49,17 +49,62 @@ fn renderer_escapes_content_and_rejects_invalid_tag_names() {
 
 #[test]
 fn start_tag_attr_hashmap_writes_attributes_in_key_order() {
-    let mut attrs = HashMap::new();
-    attrs.insert("b".to_owned(), "2".to_owned());
-    attrs.insert("a".to_owned(), "1".to_owned());
+    let attrs = Attributes::from([
+        (attr_name!("b"), attr_value!("2")),
+        (attr_name!("a"), attr_value!("1")),
+    ]);
 
     let mut out = String::new();
     let mut renderer = svg::Renderer::new(&mut out);
     let mut tag = renderer.start_element("g").unwrap();
-    tag.attr_hashmap(&attrs).unwrap();
+    tag.attr_hashmap(&attrs);
     tag.finish_empty().unwrap();
 
     assert_eq!(out, "<g a=\"1\" b=\"2\"/>\n");
+}
+
+#[test]
+fn start_tag_accepts_checked_runtime_attributes() {
+    let mut out = String::new();
+    let mut renderer = svg::Renderer::new(&mut out);
+    let mut tag = renderer.start_element("g").unwrap();
+    let name = String::from("data-id");
+    let value = String::from("a&b");
+    tag.attr(
+        AttributeName::new(&name).unwrap(),
+        AttributeValue::try_from(value).unwrap(),
+    );
+    tag.finish_empty().unwrap();
+
+    assert_eq!(out, "<g data-id=\"a&amp;b\"/>\n");
+}
+
+#[test]
+fn element_sets_validated_attributes_in_key_order() {
+    let name = AttributeName::new("data-note").unwrap();
+    let value = AttributeValue::new("<&").unwrap();
+    let element = svg::Element::new("g")
+        .set(attr_name!("id"), attr_value!("before"))
+        .set_all([(attr_name!("id"), attr_value!("after")), (name, value)]);
+
+    assert_eq!(
+        element.to_string(),
+        "<g data-note=\"&lt;&amp;\" id=\"after\"/>\n"
+    );
+}
+
+#[test]
+fn path_with_class_rejects_invalid_class_before_writing() {
+    let path = svg::PathData::new(svg::HDir::LTR)
+        .move_to(0, 0)
+        .horizontal(5);
+    let mut out = String::new();
+    let mut renderer = svg::Renderer::new(&mut out);
+
+    assert!(renderer.path_with_class(&path, "bad\0class").is_err());
+    renderer.path_with_class(&path, "fallback").unwrap();
+
+    assert_eq!(out, "<path d=\" M 0 0 h 5\" class=\"fallback\"/>\n");
 }
 
 #[test]
@@ -68,9 +113,9 @@ fn start_tag_replaces_attributes_and_escapes_final_values() {
         let mut out = String::new();
         let mut renderer = svg::Renderer::new(&mut out);
         let mut tag = renderer.start_element("g").unwrap();
-        tag.attr("b", "old").unwrap();
-        tag.attr("a", "kept").unwrap();
-        tag.attr("b", "<&\"'").unwrap();
+        tag.attr(attr_name!("b"), attr_value!("old"));
+        tag.attr(attr_name!("a"), attr_value!("kept"));
+        tag.attr(attr_name!("b"), attr_value!("<&\"'"));
         if empty {
             tag.finish_empty().unwrap();
         } else {
@@ -154,9 +199,9 @@ fn short_vertical_segments_have_no_arrowheads_in_either_direction() {
 #[test]
 fn element_serializes_children_text_and_siblings() {
     let xml = svg::Element::new("g")
-        .set::<str, str>("id", "root")
+        .set(attr_name!("id"), attr_value!("root"))
         .text("5 < 6")
-        .add(svg::Element::new("path").set("data-kind", "child"))
+        .add(svg::Element::new("path").set(attr_name!("data-kind"), attr_value!("child")))
         .append(svg::Element::new("desc").raw_text("trusted <raw>"))
         .to_string();
 

@@ -1,6 +1,8 @@
 mod common;
 
-use railroad::{Comment, Diagram, HorizontalGrid, Terminal, VerticalGrid};
+use railroad::{
+    Comment, Diagram, HasAttributes, HorizontalGrid, Terminal, VerticalGrid, attr_name, attr_value,
+};
 
 #[test]
 fn vertical_and_horizontal_grids_render_their_children() {
@@ -9,8 +11,8 @@ fn vertical_and_horizontal_grids_render_their_children() {
         Terminal::new("row two".to_owned()),
     ]);
     vertical
-        .attr("data-layout".to_owned())
-        .or_insert("vertical".to_owned());
+        .attr(attr_name!("data-layout"))
+        .or_insert(attr_value!("vertical"));
     let vertical_svg = Diagram::new(vertical).to_string();
     assert!(vertical_svg.contains("class=\"verticalgrid\""));
     assert!(vertical_svg.contains("data-layout=\"vertical\""));
@@ -22,8 +24,8 @@ fn vertical_and_horizontal_grids_render_their_children() {
         Comment::new("right".to_owned()),
     ]);
     horizontal
-        .attr("data-layout".to_owned())
-        .or_insert("horizontal".to_owned());
+        .attr(attr_name!("data-layout"))
+        .or_insert(attr_value!("horizontal"));
     let horizontal_svg = Diagram::new(horizontal).to_string();
     assert!(horizontal_svg.contains("class=\"horizontalgrid\""));
     assert!(horizontal_svg.contains("data-layout=\"horizontal\""));

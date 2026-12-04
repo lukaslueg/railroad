@@ -1,6 +1,7 @@
 use railroad::{
     Continuation, ContinuationEnd, ContinuationStart, Debug, Diagram, Empty, End, Node,
-    NodeCollection, NodeGeometry, SimpleEnd, SimpleStart, Start, Stylesheet, svg,
+    NodeCollection, NodeGeometry, SimpleEnd, SimpleStart, Start, Stylesheet, attr_name, attr_value,
+    svg,
 };
 
 use crate::common::boxed;
@@ -80,13 +81,13 @@ fn node_defaults_and_collection_helpers_follow_the_public_contract() {
 
         fn draw(&self, x: i64, y: i64, h_dir: svg::HDir) -> svg::Element {
             let direction = match h_dir {
-                svg::HDir::LTR => "ltr",
-                svg::HDir::RTL => "rtl",
+                svg::HDir::LTR => attr_value!("ltr"),
+                svg::HDir::RTL => attr_value!("rtl"),
             };
             svg::Element::new("leaf")
-                .set("data-x", &x)
-                .set("data-y", &y)
-                .set("data-hdir", direction)
+                .set(attr_name!("data-x"), x.into())
+                .set(attr_name!("data-y"), y.into())
+                .set(attr_name!("data-hdir"), direction)
         }
     }
 

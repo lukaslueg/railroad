@@ -1,6 +1,8 @@
 mod common;
 
-use railroad::{Comment, Diagram, HorizontalGrid, NonTerminal, Terminal};
+use railroad::{
+    Comment, Diagram, HasAttributes, HorizontalGrid, NonTerminal, Terminal, attr_name, attr_value,
+};
 
 use crate::common::boxed;
 
@@ -8,18 +10,18 @@ use crate::common::boxed;
 fn text_nodes_escape_content_and_forward_representative_attributes() {
     let mut terminal = Terminal::new("A < B".to_owned());
     terminal
-        .attr("data-token".to_owned())
-        .or_insert("term".to_owned());
+        .attr(attr_name!("data-token"))
+        .or_insert(attr_value!("term"));
 
     let mut non_terminal = NonTerminal::new("expr & tail".to_owned());
     non_terminal
-        .attr("data-role".to_owned())
-        .or_insert("rule".to_owned());
+        .attr(attr_name!("data-role"))
+        .or_insert(attr_value!("rule"));
 
     let mut comment = Comment::new("note > detail".to_owned());
     comment
-        .attr("data-note".to_owned())
-        .or_insert("commentary".to_owned());
+        .attr(attr_name!("data-note"))
+        .or_insert(attr_value!("commentary"));
 
     let svg = Diagram::new(HorizontalGrid::new(vec![
         boxed(terminal),
