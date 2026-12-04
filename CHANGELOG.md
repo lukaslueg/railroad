@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Introduce `AttributeName`, `AttributeValue` and `HasAttributes` for nodes that accept custom SVG attributes.
 - `svg::StartTag::attr` now takes an `AttributeName` and an `AttributeValue`.
 - `svg::Element::set` and `set_all` now take validated `AttributeName` and `AttributeValue` pairs.
+- `svg::Element::new` now takes a validated `svg::ElementName`. Use `element_name!` for literals and `ElementName::new` for runtime names.
+- `svg::Renderer` applies the same element-name validation to start and end tags.
 - Escape line breaks in SVG text, attributes, and CSS to support embedding in CommonMark HTML blocks
 - Replace XML 1.0 forbidden characters in SVG text with U+FFFD
 - Keep the vertical connector and return rail separate in `Stack` when the last row is slightly wider than an earlier row

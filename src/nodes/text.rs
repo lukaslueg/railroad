@@ -2,7 +2,8 @@ use std::fmt;
 
 use crate::{
     Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
-    attributes::impl_has_attributes, emit_text_box, render_group_with_geometry, svg, text_width,
+    attributes::impl_has_attributes, element_name, emit_text_box, render_group_with_geometry, svg,
+    text_width,
 };
 
 /// A literal token, drawn as a rectangle with rounded corners.
@@ -60,18 +61,18 @@ impl Node for Terminal {
     }
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
-        let r = svg::Element::new("rect")
+        let r = svg::Element::new(element_name!("rect"))
             .set(attr_name!("x"), x.into())
             .set(attr_name!("y"), y.into())
             .set(attr_name!("height"), self.height().into())
             .set(attr_name!("width"), self.width().into())
             .set(attr_name!("rx"), attr_value!("10"))
             .set(attr_name!("ry"), attr_value!("10"));
-        let t = svg::Element::new("text")
+        let t = svg::Element::new(element_name!("text"))
             .set(attr_name!("x"), (x + self.width() / 2).into())
             .set(attr_name!("y"), (y + self.entry_height() + 5).into())
             .text(&self.label);
-        svg::Element::new("g")
+        svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("terminal"))
             .debug("terminal", x, y, self)
@@ -155,19 +156,19 @@ impl Node for NonTerminal {
     }
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
-        svg::Element::new("g")
+        svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("nonterminal"))
             .debug("NonTerminal", x, y, self)
             .add(
-                svg::Element::new("rect")
+                svg::Element::new(element_name!("rect"))
                     .set(attr_name!("x"), x.into())
                     .set(attr_name!("y"), y.into())
                     .set(attr_name!("height"), self.height().into())
                     .set(attr_name!("width"), self.width().into()),
             )
             .add(
-                svg::Element::new("text")
+                svg::Element::new(element_name!("text"))
                     .set(attr_name!("x"), (x + self.width() / 2).into())
                     .set(attr_name!("y"), (y + self.entry_height() + 5).into())
                     .text(&self.label),
@@ -242,7 +243,7 @@ impl Node for Comment {
     }
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
-        svg::Element::new("text")
+        svg::Element::new(element_name!("text"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("comment"))
             .set(attr_name!("x"), (x + self.width() / 2).into())

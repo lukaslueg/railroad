@@ -5,7 +5,8 @@
 
 use pulldown_cmark::{Parser, html};
 use railroad::{
-    Diagram, HasAttributes, Link, Node, Stylesheet, Terminal, attr_name, attr_value, svg,
+    Diagram, HasAttributes, Link, Node, Stylesheet, Terminal, attr_name, attr_value, element_name,
+    svg,
 };
 
 const STYLESHEETS: [(&str, Stylesheet); 8] = [
@@ -33,7 +34,7 @@ impl Node for CustomText {
         10
     }
     fn draw(&self, x: i64, y: i64, _: svg::HDir) -> svg::Element {
-        svg::Element::new("text")
+        svg::Element::new(element_name!("text"))
             .set(attr_name!("x"), x.into())
             .set(attr_name!("y"), y.into())
             .set(attr_name!("data-note"), attr_value!("first\r\n\r\nsecond"))

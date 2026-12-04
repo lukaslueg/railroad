@@ -2,7 +2,7 @@ mod common;
 
 use railroad::{
     DEFAULT_CSS, Diagram, HasAttributes, Node, NodeGeometry, Start, Terminal, attr_name,
-    attr_value, svg,
+    attr_value, element_name, svg,
 };
 use std::{fmt, io};
 
@@ -12,10 +12,9 @@ use crate::common::{basic_sequence, render_svg};
 fn diagram_includes_stylesheets_attributes_and_extra_elements() {
     let mut diagram = Diagram::new_with_stylesheet(basic_sequence(), &railroad::Stylesheet::Light);
     diagram.add_css(".accent { fill: rebeccapurple; }");
-    diagram.add_element(
-        svg::Element::new("defs")
-            .add(svg::Element::new("marker").set(attr_name!("id"), attr_value!("arrow"))),
-    );
+    diagram.add_element(svg::Element::new(element_name!("defs")).add(
+        svg::Element::new(element_name!("marker")).set(attr_name!("id"), attr_value!("arrow")),
+    ));
     diagram
         .attr(attr_name!("data-kind"))
         .or_insert(attr_value!("demo"));
@@ -62,7 +61,7 @@ fn diagram_write_returns_render_error_before_writing() {
         }
 
         fn draw(&self, _: i64, _: i64, _: svg::HDir) -> svg::Element {
-            svg::Element::new("g")
+            svg::Element::new(element_name!("g"))
         }
 
         fn render_with_geometry(

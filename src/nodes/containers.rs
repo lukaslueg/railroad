@@ -2,7 +2,8 @@ use std::{cmp, fmt, iter};
 
 use crate::{
     ARC_RADIUS, Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
-    attributes::impl_has_attributes, draw_group_with_geometry, render_group_with_geometry, svg,
+    attributes::impl_has_attributes, draw_group_with_geometry, element_name,
+    render_group_with_geometry, svg,
 };
 
 /// A horizontal group of elements, connected from left to right.
@@ -156,7 +157,7 @@ where
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
-        let mut g = svg::Element::new("g")
+        let mut g = svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("sequence"));
         let mut running_x = 0;
@@ -708,7 +709,7 @@ where
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
         let left_p = self.left_padding();
-        let mut g = svg::Element::new("g")
+        let mut g = svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("stack"))
             .add(
@@ -1060,7 +1061,7 @@ where
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
-        let mut g = svg::Element::new("g")
+        let mut g = svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("choice"));
 

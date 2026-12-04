@@ -20,7 +20,7 @@ impl AttributeName {
     ///
     /// Returns [`InvalidAttributeName`] if `name` is not an XML 1.0 qualified name.
     pub fn new(name: &str) -> Result<Self, InvalidAttributeName> {
-        is_valid_attribute_name(name)
+        is_xml_qname(name)
             .then(|| Self(Cow::Owned(name.to_owned())))
             .ok_or(InvalidAttributeName)
     }
@@ -33,7 +33,7 @@ impl AttributeName {
     /// Panics if `name` is not an XML 1.0 qualified name.
     #[must_use]
     pub const fn from_static(name: &'static str) -> Self {
-        assert!(is_valid_attribute_name(name), "invalid SVG attribute name");
+        assert!(is_xml_qname(name), "invalid SVG attribute name");
         Self(Cow::Borrowed(name))
     }
 
@@ -56,7 +56,7 @@ impl TryFrom<String> for AttributeName {
     type Error = InvalidAttributeName;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
-        is_valid_attribute_name(&name)
+        is_xml_qname(&name)
             .then_some(Self(Cow::Owned(name)))
             .ok_or(InvalidAttributeName)
     }
@@ -263,7 +263,7 @@ macro_rules! attr_value {
 
 /// Check XML 1.0 qualified-name syntax. The name must be an NCName or two
 /// NCNames separated by a colon. Prefix bindings depend on the surrounding SVG.
-const fn is_valid_attribute_name(name: &str) -> bool {
+pub(crate) const fn is_xml_qname(name: &str) -> bool {
     let bytes = name.as_bytes();
     let mut index = 0;
     let mut starts_part = true;

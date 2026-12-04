@@ -103,7 +103,10 @@ use std::{
 
 #[cfg(feature = "visual-debug")]
 use crate::attr_value;
-use crate::{AttributeName, AttributeValue, Attributes, attr_name, attributes::is_xml_char};
+use crate::{
+    AttributeName, AttributeValue, Attributes, attr_name,
+    attributes::{is_xml_char, is_xml_qname},
+};
 
 /// Quarter-circle corner directions for [`PathData::arc`].
 ///
@@ -207,8 +210,8 @@ impl<'a> Renderer<'a> {
 
     /// Start an element opening tag.
     ///
-    /// Returns [`fmt::Error`] if `name` does not pass this renderer's tag-name
-    /// validation or the underlying writer fails.
+    /// Returns [`fmt::Error`] if `name` fails [`ElementName`] validation or the
+    /// underlying writer fails.
     ///
     /// # Example
     /// ```rust
@@ -239,7 +242,8 @@ impl<'a> Renderer<'a> {
 
     /// Write a closing tag for `name`.
     ///
-    /// Returns [`fmt::Error`] if `name` does not pass tag validation.
+    /// Returns [`fmt::Error`] if `name` fails [`ElementName`] validation or the
+    /// underlying writer fails.
     pub fn end_element(&mut self, name: &str) -> fmt::Result {
         validate_tag_name(name)?;
         self.out.write_str("</")?;
@@ -436,18 +440,98 @@ impl StartTag<'_, '_> {
 }
 
 fn validate_tag_name(name: &str) -> fmt::Result {
-    let mut chars = name.chars();
-    let Some(first) = chars.next() else {
-        return Err(fmt::Error);
+    is_valid_element_name(name).then_some(()).ok_or(fmt::Error)
+}
+
+const fn is_valid_element_name(name: &str) -> bool {
+    is_xml_qname(name) && !matches!(name.as_bytes(), [b'x', b'm', b'l', b'n', b's', b':', ..])
+}
+
+/// An XML 1.0 qualified name suitable for an SVG element.
+///
+/// The prefix `xmlns` is reserved for namespace declaration attributes.
+/// Other prefixes must be bound in the surrounding SVG.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ElementName(Cow<'static, str>);
+
+impl ElementName {
+    /// Validate and copy an element name from a string slice.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidElementName`] for an invalid XML qualified name or an
+    /// element name with the reserved `xmlns` prefix.
+    pub fn new(name: &str) -> Result<Self, InvalidElementName> {
+        is_valid_element_name(name)
+            .then(|| Self(Cow::Owned(name.to_owned())))
+            .ok_or(InvalidElementName)
+    }
+
+    /// Validate and borrow a static name. Use [`element_name!`](crate::element_name)
+    /// to force validation at compile time.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the name fails the validation described in [`Self::new`].
+    #[must_use]
+    pub const fn from_static(name: &'static str) -> Self {
+        assert!(is_valid_element_name(name), "invalid SVG element name");
+        Self(Cow::Borrowed(name))
+    }
+
+    /// Borrow the validated name.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<&str> for ElementName {
+    type Error = InvalidElementName;
+
+    fn try_from(name: &str) -> Result<Self, Self::Error> {
+        Self::new(name)
+    }
+}
+
+impl TryFrom<String> for ElementName {
+    type Error = InvalidElementName;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        is_valid_element_name(&name)
+            .then_some(Self(Cow::Owned(name)))
+            .ok_or(InvalidElementName)
+    }
+}
+
+impl fmt::Display for ElementName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// A string that fails [`ElementName`] validation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidElementName;
+
+impl fmt::Display for InvalidElementName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("invalid SVG element name")
+    }
+}
+
+impl std::error::Error for InvalidElementName {}
+
+/// Validate a string literal as an [`ElementName`] at compile time.
+///
+/// ```compile_fail,E0080
+/// let name = railroad::element_name!("a:b:c");
+/// ```
+#[macro_export]
+macro_rules! element_name {
+    ($name:literal $(,)?) => {
+        const { $crate::svg::ElementName::from_static($name) }
     };
-    if !(first.is_ascii_alphabetic() || first == '_' || first == ':') {
-        return Err(fmt::Error);
-    }
-    if chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '-' | '.')) {
-        Ok(())
-    } else {
-        Err(fmt::Error)
-    }
 }
 
 /// A builder for SVG path `d` attribute strings.
@@ -490,7 +574,7 @@ impl PathData {
     /// contains the accumulated path data.
     #[must_use]
     pub fn into_path(self) -> Element {
-        Element::new("path").set(attr_name!("d"), self.into())
+        Element::new(element_name!("path")).set(attr_name!("d"), self.into())
     }
 
     /// Move the cursor to the absolute position `(x, y)` without drawing.
@@ -642,10 +726,10 @@ impl From<PathData> for AttributeValue {
 /// An SVG element with attributes, text, children, and following siblings.
 ///
 /// ```
-/// use railroad::{attr_name, attr_value, svg};
+/// use railroad::{attr_name, attr_value, element_name, svg};
 ///
-/// let e = svg::Element::new("g")
-///         .add(svg::Element::new("rect")
+/// let e = svg::Element::new(element_name!("g"))
+///         .add(svg::Element::new(element_name!("rect"))
 ///                 .set(attr_name!("class"), attr_value!("important"))
 ///                 .set(attr_name!("x"), 15.into()))
 ///         .add(svg::PathData::new(svg::HDir::LTR)
@@ -657,7 +741,7 @@ impl From<PathData> for AttributeValue {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Element {
-    name: String,
+    name: ElementName,
     attributes: Attributes,
     text: Option<String>,
     children: Vec<Element>,
@@ -665,20 +749,20 @@ pub struct Element {
 }
 
 impl Element {
-    /// Create an SVG element with tag name `name`.
+    /// Create an SVG element with a validated tag name.
+    ///
+    /// Use [`element_name!`](crate::element_name) for literals and
+    /// [`ElementName::new`] for names supplied at runtime.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let element = svg::Element::new("g");
+    /// let element = svg::Element::new(element_name!("g"));
     /// assert_eq!(element.to_string(), "<g/>\n");
     /// ```
-    pub fn new<T>(name: &T) -> Self
-    where
-        T: ToString + ?Sized,
-    {
+    pub fn new(name: ElementName) -> Self {
         Self {
-            name: name.to_string(),
+            name,
             attributes: Attributes::default(),
             text: None,
             children: Vec::default(),
@@ -691,9 +775,9 @@ impl Element {
     /// Use [`AttributeName::new`] and [`AttributeValue::new`] to check runtime strings.
     ///
     /// ```rust
-    /// use railroad::{attr_name, svg};
+    /// use railroad::{attr_name, element_name, svg};
     ///
-    /// let element = svg::Element::new("rect")
+    /// let element = svg::Element::new(element_name!("rect"))
     ///     .set(attr_name!("width"), 20.into())
     ///     .set(attr_name!("width"), 30.into());
     /// assert_eq!(element.to_string(), "<rect width=\"30\"/>\n");
@@ -719,9 +803,9 @@ impl Element {
     /// Attributes are written in key order.
     ///
     /// ```rust
-    /// use railroad::{attr_name, svg};
+    /// use railroad::{attr_name, element_name, svg};
     ///
-    /// let element = svg::Element::new("rect")
+    /// let element = svg::Element::new(element_name!("rect"))
     ///     .set_all([(attr_name!("width"), 20.into()), (attr_name!("height"), 10.into())]);
     /// assert_eq!(element.to_string(), "<rect height=\"10\" width=\"20\"/>\n");
     /// ```
@@ -742,10 +826,10 @@ impl Element {
     /// replacement character (U+FFFD).
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let element = svg::Element::new("text")
-    ///     .add(svg::Element::new("tspan").text("suffix"))
+    /// let element = svg::Element::new(element_name!("text"))
+    ///     .add(svg::Element::new(element_name!("tspan")).text("suffix"))
     ///     .text("a < b & ");
     /// assert_eq!(element.to_string(), concat!(
     ///     "<text>\n",
@@ -766,10 +850,10 @@ impl Element {
     /// terminate a raw HTML block when embedded in Markdown.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let element = svg::Element::new("g")
-    ///     .add(svg::Element::new("circle"))
+    /// let element = svg::Element::new(element_name!("g"))
+    ///     .add(svg::Element::new(element_name!("circle")))
     ///     .raw_text("<rect/>\n");
     /// assert_eq!(element.to_string(), "<g>\n<rect/>\n<circle/>\n</g>\n");
     /// ```
@@ -785,11 +869,11 @@ impl Element {
     /// Add a child inside this element's opening and closing tags.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let element = svg::Element::new("g")
-    ///     .add(svg::Element::new("rect"))
-    ///     .add(svg::Element::new("circle"));
+    /// let element = svg::Element::new(element_name!("g"))
+    ///     .add(svg::Element::new(element_name!("rect")))
+    ///     .add(svg::Element::new(element_name!("circle")));
     /// assert_eq!(element.to_string(), "<g>\n<rect/>\n<circle/>\n</g>\n");
     /// ```
     #[allow(clippy::should_implement_trait)]
@@ -802,11 +886,11 @@ impl Element {
     /// Add a child inside this element's opening and closing tags.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let mut element = svg::Element::new("g");
-    /// element.push(svg::Element::new("rect"))
-    ///     .push(svg::Element::new("circle"));
+    /// let mut element = svg::Element::new(element_name!("g"));
+    /// element.push(svg::Element::new(element_name!("rect")))
+    ///     .push(svg::Element::new(element_name!("circle")));
     /// assert_eq!(element.to_string(), "<g>\n<rect/>\n<circle/>\n</g>\n");
     /// ```
     pub fn push(&mut self, e: Self) -> &mut Self {
@@ -817,11 +901,11 @@ impl Element {
     /// Add a sibling to be written after this element's closing tag.
     ///
     /// ```rust
-    /// use railroad::svg;
+    /// use railroad::{element_name, svg};
     ///
-    /// let element = svg::Element::new("g")
-    ///     .add(svg::Element::new("rect"))
-    ///     .append(svg::Element::new("circle"));
+    /// let element = svg::Element::new(element_name!("g"))
+    ///     .add(svg::Element::new(element_name!("rect")))
+    ///     .append(svg::Element::new(element_name!("circle")));
     /// assert_eq!(element.to_string(), "<g>\n<rect/>\n</g>\n<circle/>\n");
     /// ```
     #[must_use]
@@ -866,7 +950,7 @@ impl Element {
             .set(attr_name!("railroad:entry_height"), n.entry_height().into())
             .set(attr_name!("railroad:height"), n.height().into())
             .set(attr_name!("railroad:width"), n.width().into())
-            .add(Element::new("title").text(name))
+            .add(Element::new(element_name!("title")).text(name))
             .append(
                 PathData::new(HDir::LTR)
                     .move_to(x, y)
@@ -903,7 +987,7 @@ impl Element {
             .set(attr_name!("railroad:entry_height"), geo.entry_height.into())
             .set(attr_name!("railroad:height"), geo.height.into())
             .set(attr_name!("railroad:width"), geo.width.into())
-            .add(Element::new("title").text(name))
+            .add(Element::new(element_name!("title")).text(name))
             .append(
                 PathData::new(HDir::LTR)
                     .move_to(x, y)
@@ -1081,7 +1165,7 @@ mod tests {
     fn element_attribute_value_no_injection() {
         for payload in PAYLOADS {
             let value = crate::AttributeValue::new(payload).unwrap();
-            let svg = super::Element::new("g")
+            let svg = super::Element::new(element_name!("g"))
                 .set(crate::attr_name!("data-x"), value)
                 .to_string();
             assert!(
@@ -1095,7 +1179,10 @@ mod tests {
     #[test]
     fn element_text_no_injection() {
         for payload in PAYLOADS {
-            let svg = format!("{}", super::Element::new("text").text(payload));
+            let svg = format!(
+                "{}",
+                super::Element::new(element_name!("text")).text(payload)
+            );
             assert!(
                 !svg.contains(payload),
                 "raw payload appeared in SVG text for {payload:?}"

@@ -1,4 +1,33 @@
-use railroad::{AttributeName, AttributeValue, Attributes, attr_name, attr_value, svg};
+use railroad::{
+    AttributeName, AttributeValue, Attributes, attr_name, attr_value, element_name, svg,
+};
+
+#[test]
+fn element_names_validate_literals_and_runtime_names() {
+    let literal = element_name!("prefix:名");
+    let runtime = svg::ElementName::new("prefix:名").unwrap();
+    let owned = svg::ElementName::try_from(String::from("prefix:名")).unwrap();
+    assert_eq!(literal, runtime);
+    assert_eq!(literal, owned);
+    assert_eq!(literal.as_str(), "prefix:名");
+    assert_eq!(
+        svg::Element::new(owned)
+            .set(attr_name!("xmlns:prefix"), attr_value!("urn:example"))
+            .to_string(),
+        "<prefix:名 xmlns:prefix=\"urn:example\"/>\n"
+    );
+
+    let mut output = String::new();
+    let mut renderer = svg::Renderer::new(&mut output);
+    let mut tag = renderer.start_element(runtime.as_str()).unwrap();
+    tag.attr(attr_name!("xmlns:prefix"), attr_value!("urn:example"));
+    tag.finish().unwrap();
+    renderer.end_element(runtime.as_str()).unwrap();
+    assert_eq!(
+        output,
+        "<prefix:名 xmlns:prefix=\"urn:example\">\n</prefix:名>\n"
+    );
+}
 
 #[test]
 fn structured_content_encodes_line_breaks_and_raw_content_is_unchanged() {
@@ -9,7 +38,9 @@ fn structured_content_encodes_line_breaks_and_raw_content_is_unchanged() {
 
     let raw = "<g>\n\n\0\u{ffff}</g>\n";
     assert_eq!(
-        svg::Element::new("g").raw_text(raw).to_string(),
+        svg::Element::new(element_name!("g"))
+            .raw_text(raw)
+            .to_string(),
         format!("<g>\n{raw}</g>\n")
     );
     let mut out = String::new();
@@ -43,8 +74,13 @@ fn renderer_escapes_content_and_rejects_invalid_tag_names() {
 
     let mut sink = String::new();
     let mut renderer = svg::Renderer::new(&mut sink);
-    assert!(renderer.start_element("1bad").is_err());
-    assert!(renderer.end_element("bad tag").is_err());
+    for name in ["1bad", "bad tag", ":g", "p:", "p:1g", "a:b:c", "xmlns:g"] {
+        assert_eq!(svg::ElementName::new(name), Err(svg::InvalidElementName));
+        assert!(svg::ElementName::try_from(name.to_owned()).is_err());
+        assert!(renderer.start_element(name).is_err(), "{name:?}");
+        assert!(renderer.end_element(name).is_err(), "{name:?}");
+    }
+    assert!(sink.is_empty());
 }
 
 #[test]
@@ -83,7 +119,7 @@ fn start_tag_accepts_checked_runtime_attributes() {
 fn element_sets_validated_attributes_in_key_order() {
     let name = AttributeName::new("data-note").unwrap();
     let value = AttributeValue::new("<&").unwrap();
-    let element = svg::Element::new("g")
+    let element = svg::Element::new(element_name!("g"))
         .set(attr_name!("id"), attr_value!("before"))
         .set_all([(attr_name!("id"), attr_value!("after")), (name, value)]);
 
@@ -198,11 +234,14 @@ fn short_vertical_segments_have_no_arrowheads_in_either_direction() {
 
 #[test]
 fn element_serializes_children_text_and_siblings() {
-    let xml = svg::Element::new("g")
+    let xml = svg::Element::new(element_name!("g"))
         .set(attr_name!("id"), attr_value!("root"))
         .text("5 < 6")
-        .add(svg::Element::new("path").set(attr_name!("data-kind"), attr_value!("child")))
-        .append(svg::Element::new("desc").raw_text("trusted <raw>"))
+        .add(
+            svg::Element::new(element_name!("path"))
+                .set(attr_name!("data-kind"), attr_value!("child")),
+        )
+        .append(svg::Element::new(element_name!("desc")).raw_text("trusted <raw>"))
         .to_string();
 
     assert!(xml.contains("<g id=\"root\">"));

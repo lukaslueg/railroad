@@ -2,7 +2,8 @@ use std::{cmp, fmt, iter};
 
 use crate::{
     Attributes, HDir, Node, NodeGeometry, RenderBackend, attr_name, attr_value,
-    attributes::impl_has_attributes, draw_group_with_geometry, render_group_with_geometry,
+    attributes::impl_has_attributes, draw_group_with_geometry, element_name,
+    render_group_with_geometry,
 };
 
 /// A vertical group of unconnected elements.
@@ -96,7 +97,7 @@ impl<N: Node> Node for VerticalGrid<N> {
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> crate::svg::Element {
-        let mut g = crate::svg::Element::new("g")
+        let mut g = crate::svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("verticalgrid"));
         let mut running_y = y;
@@ -255,7 +256,7 @@ where
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> crate::svg::Element {
-        let mut g = crate::svg::Element::new("g")
+        let mut g = crate::svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("horizontalgrid"));
         let mut running_x = x;

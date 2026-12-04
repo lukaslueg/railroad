@@ -281,7 +281,7 @@ impl NodeGeometry {
 /// use std::collections::hash_map::Entry;
 /// use railroad::{
 ///     AttributeName, AttributeValue, Attributes, Diagram, HasAttributes, Node,
-///     Stylesheet, Terminal, attr_name, attr_value, svg,
+///     Stylesheet, Terminal, attr_name, attr_value, element_name, svg,
 /// };
 ///
 /// struct RedFrame<N> {
@@ -328,7 +328,7 @@ impl NodeGeometry {
 ///         let style = AttributeValue::try_from(format!(
 ///             "fill: none; stroke: red; stroke-width: {}", Self::BORDER
 ///         )).unwrap();
-///         let frame = svg::Element::new("rect")
+///         let frame = svg::Element::new(element_name!("rect"))
 ///             .set(attr_name!("x"), (x + Self::HALF_BORDER).into())
 ///             .set(attr_name!("y"), (y + Self::HALF_BORDER).into())
 ///             .set(attr_name!("width"), (self.width() - Self::BORDER).into())
@@ -345,7 +345,7 @@ impl NodeGeometry {
 ///             .into_path();
 ///
 ///         // Apply the custom attributes to the group around the whole node.
-///         svg::Element::new("g")
+///         svg::Element::new(element_name!("g"))
 ///             .extend_attributes(&self.attributes)
 ///             .add(frame)
 ///             .add(rails)  // Draw the connecting path over the frame
@@ -683,7 +683,7 @@ impl ElementBackend {
         y: i64,
         geo: &NodeGeometry,
     ) -> svg::Element {
-        let mut group = svg::Element::new("g").extend_attributes(attrs);
+        let mut group = svg::Element::new(element_name!("g")).extend_attributes(attrs);
         for child in self.children {
             group.push(child);
         }
@@ -700,7 +700,7 @@ impl RenderBackend for ElementBackend {
         geo: &NodeGeometry,
     ) -> fmt::Result {
         self.children.push(
-            svg::Element::new("g")
+            svg::Element::new(element_name!("g"))
                 .set(attr_name!("transform"), transform)
                 .add(child.draw_with_geometry(0, 0, h_dir, geo)),
         );
@@ -715,7 +715,7 @@ impl RenderBackend for ElementBackend {
         class: &'static str,
     ) -> fmt::Result {
         self.children.push(
-            svg::Element::new("text")
+            svg::Element::new(element_name!("text"))
                 .set(attr_name!("class"), AttributeValue::from_static(class))
                 .set(attr_name!("x"), x.into())
                 .set(attr_name!("y"), y.into())
@@ -739,7 +739,7 @@ impl RenderBackend for ElementBackend {
 
     fn push_circle(&mut self, cx: i64, cy: i64, radius: f64, opacity: &'static str) -> fmt::Result {
         self.children.push(
-            svg::Element::new("circle")
+            svg::Element::new(element_name!("circle"))
                 .set(attr_name!("cx"), cx.into())
                 .set(attr_name!("cy"), cy.into())
                 .set(attr_name!("r"), radius.into())
@@ -753,7 +753,7 @@ impl RenderBackend for ElementBackend {
 
     fn push_rect(&mut self, x: i64, y: i64, width: i64, height: i64) -> fmt::Result {
         self.children.push(
-            svg::Element::new("rect")
+            svg::Element::new(element_name!("rect"))
                 .set(attr_name!("x"), x.into())
                 .set(attr_name!("y"), y.into())
                 .set(attr_name!("height"), height.into())
@@ -771,7 +771,7 @@ impl RenderBackend for ElementBackend {
         radius: i64,
     ) -> fmt::Result {
         self.children.push(
-            svg::Element::new("rect")
+            svg::Element::new(element_name!("rect"))
                 .set(attr_name!("x"), x.into())
                 .set(attr_name!("y"), y.into())
                 .set(attr_name!("height"), height.into())
@@ -784,7 +784,7 @@ impl RenderBackend for ElementBackend {
 
     fn push_text(&mut self, x: i64, y: i64, text: &str) -> fmt::Result {
         self.children.push(
-            svg::Element::new("text")
+            svg::Element::new(element_name!("text"))
                 .set(attr_name!("x"), x.into())
                 .set(attr_name!("y"), y.into())
                 .text(text),
@@ -1012,8 +1012,8 @@ fn draw_class_group_with_geometry(
     let mut backend = ElementBackend::default();
     emit(&mut backend).expect("element backend is infallible");
 
-    let mut group =
-        svg::Element::new("g").set(attr_name!("class"), AttributeValue::from_static(class));
+    let mut group = svg::Element::new(element_name!("g"))
+        .set(attr_name!("class"), AttributeValue::from_static(class));
     for child in backend.children {
         group.push(child);
     }
@@ -1692,7 +1692,7 @@ impl Node for Debug {
     }
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
-        svg::Element::new("rect")
+        svg::Element::new(element_name!("rect"))
             .set(attr_name!("x"), x.into())
             .set(attr_name!("y"), y.into())
             .set(attr_name!("height"), self.height().into())
@@ -1750,7 +1750,7 @@ impl Node for Empty {
     }
 
     fn draw(&self, x: i64, y: i64, _: HDir) -> svg::Element {
-        svg::Element::new("g").debug("Empty", x, y, self)
+        svg::Element::new(element_name!("g")).debug("Empty", x, y, self)
     }
 
     fn render_with_geometry(
@@ -1877,7 +1877,7 @@ impl<N> Diagram<N> {
     /// replacement character (U+FFFD).
     pub fn add_css(&mut self, css: &str) {
         self.add_element(
-            svg::Element::new("style")
+            svg::Element::new(element_name!("style"))
                 .set(attr_name!("type"), attr_value!("text/css"))
                 .text(css),
         );
@@ -1957,7 +1957,7 @@ where
     }
 
     fn draw_with_geometry(&self, x: i64, y: i64, h_dir: HDir, geo: &NodeGeometry) -> svg::Element {
-        let mut e = svg::Element::new("svg")
+        let mut e = svg::Element::new(element_name!("svg"))
             .extend_attributes(&self.extra_attributes)
             .set(
                 attr_name!("xmlns"),
@@ -1984,7 +1984,7 @@ where
             e = e.add(extra_ele);
         }
         e.add(
-            svg::Element::new("rect")
+            svg::Element::new(element_name!("rect"))
                 .set(attr_name!("width"), attr_value!("100%"))
                 .set(attr_name!("height"), attr_value!("100%"))
                 .set(attr_name!("class"), attr_value!("railroad_canvas")),

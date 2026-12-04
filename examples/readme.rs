@@ -50,7 +50,7 @@ impl Vocabulary {
         diagram
             .attr(attr_name!("height"))
             .or_insert(AttributeValue::try_from(height).unwrap());
-        diagram.add_element(svg::Element::new("title").text(description));
+        diagram.add_element(svg::Element::new(element_name!("title")).text(description));
         self.images
             .push((format!("{slug}.svg"), format!("{diagram}\n")));
 

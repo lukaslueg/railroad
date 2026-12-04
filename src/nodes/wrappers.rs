@@ -3,7 +3,7 @@ use std::{cmp, fmt};
 use crate::{
     ARC_RADIUS, AttributeValue, Attributes, Empty, HDir, InvalidAttributeValue, Node, NodeGeometry,
     RenderBackend, attr_name, attr_value, attributes::impl_has_attributes,
-    draw_group_with_geometry, render_group_with_geometry, svg,
+    draw_group_with_geometry, element_name, render_group_with_geometry, svg,
 };
 
 /// Uniformly scale a child.
@@ -281,7 +281,7 @@ impl<N: Node> Node for Scale<N> {
 
     fn draw_with_geometry(&self, x: i64, y: i64, h_dir: HDir, geo: &NodeGeometry) -> svg::Element {
         if self.requested_scale == 0.0 {
-            return svg::Element::new("g");
+            return svg::Element::new(element_name!("g"));
         }
         draw_group_with_geometry(&self.attributes, "scale", "Scale", x, y, geo, |backend| {
             self.emit(backend, x, y, h_dir, geo)
@@ -627,7 +627,7 @@ where
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
-        let mut a = svg::Element::new("a")
+        let mut a = svg::Element::new(element_name!("a"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("link"))
             .debug("Link", x, y, self)
@@ -658,7 +658,7 @@ where
         let mut backend = crate::ElementBackend::default();
         self.emit_with_geometry(&mut backend, x, y, h_dir, geo)
             .expect("element backend is infallible");
-        let mut a = svg::Element::new("a")
+        let mut a = svg::Element::new(element_name!("a"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("link"))
             .debug_with_geometry("Link", x, y, geo)
@@ -810,7 +810,7 @@ where
             .horizontal(-ARC_RADIUS * 2)
             .into_path();
 
-        svg::Element::new("g")
+        svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("optional"))
             .debug("Optional", x, y, self)
@@ -1012,7 +1012,7 @@ where
     }
 
     fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
-        let mut g = svg::Element::new("g")
+        let mut g = svg::Element::new(element_name!("g"))
             .extend_attributes(&self.attributes)
             .set(attr_name!("class"), attr_value!("repeat"));
 
