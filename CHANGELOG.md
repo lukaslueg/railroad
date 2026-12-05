@@ -22,6 +22,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Don't panic on internal errors with using `Diagram::write()`
 - Set MSRV (1.88)
 
+### Migrating from 0.3 to 0.4
+
+Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
+
+- For custom node attributes, import `railroad::HasAttributes` to bring `attr` into scope.
+  Use `attr_name!` and `attr_value!` for literals, and `AttributeName::new` and
+  `AttributeValue::new` for runtime strings. Pass values before XML escaping.
+  The SVG writer handles escaping, and `svg::encode_attribute` has been removed.
+
+  ```rust
+  use railroad::{HasAttributes, Terminal, attr_name, attr_value};
+
+  let mut node = Terminal::new("item".to_owned());
+  node.attr(attr_name!("data-label")).or_insert(attr_value!("A & B"));
+  ```
+
+- For custom SVG, pass `element_name!("g")` to `svg::Element::new` or validate a
+  runtime name with `svg::ElementName::new`. Pass typed attribute pairs to
+  `Element::set` and `set_all`.
+- Use `Link::try_new` if the URI may contain characters forbidden by XML 1.0.
+  `Link::new` now panics on those characters.
+- For PNG rendering, `render::to_png` keeps its signature. If you use `resvg`
+  types from its errors, import them through `railroad::resvg` or update your
+  direct `resvg` dependency to 0.50.
+- If upgrading from before 0.3.12, `Stack::push`, `Choice::push`, and
+  `MultiChoice::push_column` now return `&mut Self`.
+
 ## [0.3.12] - 2026-10-31
 
 - Harmonize methods available on built-in `Node`-impls
