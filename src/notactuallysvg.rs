@@ -278,12 +278,9 @@ impl<'a> Renderer<'a> {
 
     /// Write a `<path>` element whose `d` attribute comes from `path`.
     pub fn path(&mut self, path: &PathData) -> fmt::Result {
-        let mut tag = self.start_element("path")?;
-        tag.attr(
-            attr_name!("d"),
-            AttributeValue::from_string_unchecked(path.text.clone()),
-        );
-        tag.finish_empty()
+        self.out.write_str("<path d=\"")?;
+        self.out.write_str(&path.text)?;
+        self.out.write_str("\"/>\n")
     }
 
     /// Write a `<path>` element with an additional `class` attribute.
@@ -551,7 +548,8 @@ macro_rules! element_name {
 /// assert!(path.to_string().contains("M 0 10"));
 /// ```
 pub struct PathData {
-    // Path commands and integer coordinates only emit characters allowed by XML 1.0.
+    // Only SVG command letters, spaces, and integers. Renderer::path relies on
+    // these characters being safe in a quoted XML attribute without escaping.
     text: String,
     h_dir: HDir,
 }

@@ -1,6 +1,7 @@
 use railroad::{
     AttributeName, AttributeValue, Attributes, attr_name, attr_value, element_name, svg,
 };
+use std::fmt;
 
 #[test]
 fn element_names_validate_literals_and_runtime_names() {
@@ -127,6 +128,39 @@ fn element_sets_validated_attributes_in_key_order() {
         element.to_string(),
         "<g data-note=\"&lt;&amp;\" id=\"after\"/>\n"
     );
+}
+
+#[test]
+fn renderer_path_preserves_markup() {
+    let mut out = String::new();
+    let mut renderer = svg::Renderer::new(&mut out);
+    let path = svg::PathData::new(svg::HDir::LTR)
+        .move_to(0, -2)
+        .horizontal(5);
+
+    renderer.path(&svg::PathData::new(svg::HDir::LTR)).unwrap();
+    renderer.path(&path).unwrap();
+
+    assert_eq!(out, "<path d=\"\"/>\n<path d=\" M 0 -2 h 5\"/>\n");
+}
+
+#[test]
+fn renderer_path_propagates_writer_errors() {
+    struct LimitedWriter(usize);
+
+    impl fmt::Write for LimitedWriter {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            self.0 = self.0.checked_sub(text.len()).ok_or(fmt::Error)?;
+            Ok(())
+        }
+    }
+
+    let path = svg::PathData::new(svg::HDir::LTR).move_to(0, -2);
+    let markup_len = "<path d=\" M 0 -2\"/>\n".len();
+    for limit in 0..markup_len {
+        let mut writer = LimitedWriter(limit);
+        assert_eq!(svg::Renderer::new(&mut writer).path(&path), Err(fmt::Error));
+    }
 }
 
 #[test]
