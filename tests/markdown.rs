@@ -101,6 +101,17 @@ fn markdown_html(svg: &str) -> String {
 }
 
 #[test]
+fn bundled_stylesheets_match_runtime_escaping() {
+    let root = || Terminal::new("test".to_owned());
+    for (name, style) in STYLESHEETS {
+        let bundled = Diagram::new_with_stylesheet(root(), &style);
+        let mut custom = Diagram::new(root());
+        custom.add_css(style.stylesheet());
+        assert_eq!(renderings(&bundled), renderings(&custom), "{name}");
+    }
+}
+
+#[test]
 fn svg_survives_markdown() {
     let mut failures = Vec::new();
     for (name, diagram) in diagrams() {

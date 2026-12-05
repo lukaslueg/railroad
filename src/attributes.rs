@@ -370,7 +370,7 @@ pub(crate) const fn is_xml_char(code: u32) -> bool {
 }
 
 // The callers pass valid UTF-8 from a str and advance by one code point at a time.
-const fn code_point_at(bytes: &[u8], index: usize) -> (u32, usize) {
+pub(crate) const fn code_point_at(bytes: &[u8], index: usize) -> (u32, usize) {
     let first = bytes[index];
     let (mut code, width) = match first {
         0x00..=0x7F => (first as u32, 1),

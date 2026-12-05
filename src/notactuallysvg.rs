@@ -105,7 +105,7 @@ use std::{
 use crate::attr_value;
 use crate::{
     AttributeName, AttributeValue, Attributes, attr_name,
-    attributes::{is_xml_char, is_xml_qname},
+    attributes::{code_point_at, is_xml_char, is_xml_qname},
 };
 
 /// Quarter-circle corner directions for [`PathData::arc`].
@@ -743,7 +743,7 @@ impl From<PathData> for AttributeValue {
 pub struct Element {
     name: ElementName,
     attributes: Attributes,
-    text: Option<String>,
+    text: Option<Cow<'static, str>>,
     children: Vec<Element>,
     siblings: Vec<Element>,
 }
@@ -839,7 +839,16 @@ impl Element {
     /// ```
     #[must_use]
     pub fn text(mut self, text: &str) -> Self {
-        self.text = Some(encode_escaped(text, EscapeContext::Text).into_owned());
+        self.text = Some(Cow::Owned(
+            encode_escaped(text, EscapeContext::Text).into_owned(),
+        ));
+        self
+    }
+
+    /// Borrow SVG text that has already been escaped.
+    #[must_use]
+    pub(crate) fn static_escaped_text(mut self, text: &'static str) -> Self {
+        self.text = Some(Cow::Borrowed(text));
         self
     }
 
@@ -862,7 +871,7 @@ impl Element {
     where
         T: ToString + ?Sized,
     {
-        self.text = Some(text.to_string());
+        self.text = Some(Cow::Owned(text.to_string()));
         self
     }
 
@@ -1036,9 +1045,53 @@ impl ::std::fmt::Display for Element {
     }
 }
 
+#[derive(Clone, Copy)]
 enum EscapeContext {
     Text,
     Attribute,
+}
+
+const fn escape_replacement(c: char, context: EscapeContext) -> Option<&'static str> {
+    Some(match c {
+        '"' => "&quot;",
+        '&' => "&amp;",
+        '<' => "&lt;",
+        '>' => "&gt;",
+        '\'' => "&#x27;",
+        '\n' | '\r' => "&#10;",
+        _ if matches!(context, EscapeContext::Text) && !is_xml_char(c as u32) => "\u{fffd}",
+        _ => return None,
+    })
+}
+
+/// Count the escaped bytes, optionally writing them into a buffer of that size.
+pub(crate) const fn escape_text_into(text: &str, mut output: Option<&mut [u8]>) -> usize {
+    let mut remaining = text.as_bytes();
+    let mut written = 0;
+    while !remaining.is_empty() {
+        let (code, width) = code_point_at(remaining, 0);
+        let c = match char::from_u32(code) {
+            Some(c) => c,
+            None => unreachable!(),
+        };
+        let (original, rest) = remaining.split_at(width);
+        remaining = rest;
+        if c == '\r' && matches!(remaining.first(), Some(b'\n')) {
+            remaining = remaining.split_at(1).1;
+        }
+
+        let bytes = match escape_replacement(c, EscapeContext::Text) {
+            Some(replacement) => replacement.as_bytes(),
+            None => original,
+        };
+        if let Some(ref mut output) = output {
+            let (_, unwritten) = output.split_at_mut(written);
+            let (destination, _) = unwritten.split_at_mut(bytes.len());
+            destination.copy_from_slice(bytes);
+        }
+        written += bytes.len();
+    }
+    written
 }
 
 fn escape_replacements(
@@ -1048,15 +1101,8 @@ fn escape_replacements(
     let mut chars = inp.char_indices().peekable();
     std::iter::from_fn(move || {
         while let Some((start, c)) = chars.next() {
-            let replacement = match c {
-                '"' => "&quot;",
-                '&' => "&amp;",
-                '<' => "&lt;",
-                '>' => "&gt;",
-                '\'' => "&#x27;",
-                '\n' | '\r' => "&#10;",
-                _ if matches!(context, EscapeContext::Text) && !is_xml_char(c as u32) => "\u{fffd}",
-                _ => continue,
+            let Some(replacement) = escape_replacement(c, context) else {
+                continue;
             };
             let mut end = start + c.len_utf8();
             if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
@@ -1149,6 +1195,21 @@ mod tests {
                 (None, Cow::Borrowed(_)) | (Some(_), Cow::Owned(_))
             ));
         }
+    }
+
+    #[test]
+    fn static_text_escaping_matches_runtime() {
+        const TEXT: &str = "é€🙂\r\n\r<>&'\"\u{0}\u{ffff}";
+        const LEN: usize = super::escape_text_into(TEXT, None);
+        const ESCAPED: [u8; LEN] = {
+            let mut bytes = [0; LEN];
+            assert!(super::escape_text_into(TEXT, Some(&mut bytes)) == LEN);
+            bytes
+        };
+        assert_eq!(
+            ESCAPED.as_slice(),
+            super::encode_escaped(TEXT, super::EscapeContext::Text).as_bytes(),
+        );
     }
 
     const PAYLOADS: &[&str] = &[

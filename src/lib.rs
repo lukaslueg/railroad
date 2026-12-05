@@ -139,6 +139,11 @@ pub enum Stylesheet {
     Ayu,
 }
 
+struct StylesheetSource {
+    raw: &'static str,
+    escaped: &'static str,
+}
+
 impl Stylesheet {
     /// Return a dark theme, keeping the render-safe variant when applicable.
     ///
@@ -175,15 +180,39 @@ impl Stylesheet {
     /// The CSS for this stylesheet.
     #[must_use]
     pub const fn stylesheet(self) -> &'static str {
+        self.source().raw
+    }
+
+    const fn source(self) -> StylesheetSource {
+        macro_rules! stylesheet {
+            ($file:literal) => {{
+                const RAW: &str = include_str!($file);
+                const LEN: usize = svg::escape_text_into(RAW, None);
+                static BYTES: [u8; LEN] = {
+                    let mut bytes = [0; LEN];
+                    assert!(svg::escape_text_into(RAW, Some(&mut bytes)) == LEN);
+                    bytes
+                };
+                const ESCAPED: &str = match std::str::from_utf8(&BYTES) {
+                    Ok(css) => css,
+                    Err(_) => panic!("escaped stylesheet must be UTF-8"),
+                };
+                StylesheetSource {
+                    raw: RAW,
+                    escaped: ESCAPED,
+                }
+            }};
+        }
+
         match self {
-            Self::Light => include_str!("stylesheet_light.css"),
-            Self::Dark => include_str!("stylesheet_dark.css"),
-            Self::LightRendersafe => include_str!("stylesheet_light_safe.css"),
-            Self::DarkRendersafe => include_str!("stylesheet_dark_safe.css"),
-            Self::Rust => include_str!("stylesheet_rust.css"),
-            Self::Coal => include_str!("stylesheet_coal.css"),
-            Self::Navy => include_str!("stylesheet_navy.css"),
-            Self::Ayu => include_str!("stylesheet_ayu.css"),
+            Self::Light => stylesheet!("stylesheet_light.css"),
+            Self::Dark => stylesheet!("stylesheet_dark.css"),
+            Self::LightRendersafe => stylesheet!("stylesheet_light_safe.css"),
+            Self::DarkRendersafe => stylesheet!("stylesheet_dark_safe.css"),
+            Self::Rust => stylesheet!("stylesheet_rust.css"),
+            Self::Coal => stylesheet!("stylesheet_coal.css"),
+            Self::Navy => stylesheet!("stylesheet_navy.css"),
+            Self::Ayu => stylesheet!("stylesheet_ayu.css"),
         }
     }
 }
@@ -1860,12 +1889,12 @@ impl<N> Diagram<N> {
 
     /// Add the CSS for `style` as an additional `<style>` element.
     pub fn add_stylesheet(&mut self, style: &Stylesheet) {
-        self.add_css(style.stylesheet());
+        self.add_element(Self::style_element().static_escaped_text(style.source().escaped));
     }
 
     /// Add the default CSS as an additional `<style>` element.
     pub fn add_default_css(&mut self) {
-        self.add_css(DEFAULT_CSS);
+        self.add_stylesheet(&Stylesheet::Light);
     }
 
     /// Add the given CSS as an additional `<style>` element.
@@ -1876,11 +1905,11 @@ impl<N> Diagram<N> {
     /// Each character forbidden by XML 1.0 is replaced with the Unicode
     /// replacement character (U+FFFD).
     pub fn add_css(&mut self, css: &str) {
-        self.add_element(
-            svg::Element::new(element_name!("style"))
-                .set(attr_name!("type"), attr_value!("text/css"))
-                .text(css),
-        );
+        self.add_element(Self::style_element().text(css));
+    }
+
+    fn style_element() -> svg::Element {
+        svg::Element::new(element_name!("style")).set(attr_name!("type"), attr_value!("text/css"))
     }
 
     /// Add an SVG element to be written before the root node.
