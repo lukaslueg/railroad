@@ -101,6 +101,8 @@ use std::{
     ops::Range,
 };
 
+use smallvec::SmallVec;
+
 #[cfg(feature = "visual-debug")]
 use crate::attr_value;
 use crate::{
@@ -199,7 +201,7 @@ pub struct Renderer<'a> {
 /// setting an existing key replaces its value without moving it.
 pub struct StartTag<'a, 'b> {
     renderer: &'a mut Renderer<'b>,
-    attributes: Vec<(AttributeName, AttributeValue)>,
+    attributes: SmallVec<[(AttributeName, AttributeValue); 6]>,
 }
 
 impl<'a> Renderer<'a> {
@@ -236,7 +238,7 @@ impl<'a> Renderer<'a> {
         self.out.write_str(name)?;
         Ok(StartTag {
             renderer: self,
-            attributes: Vec::new(),
+            attributes: SmallVec::new(),
         })
     }
 
@@ -1015,7 +1017,7 @@ impl Element {
 impl ::std::fmt::Display for Element {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> Result<(), ::std::fmt::Error> {
         write!(f, "<{}", self.name)?;
-        let mut attrs = self.attributes.iter().collect::<Vec<_>>();
+        let mut attrs = self.attributes.iter().collect::<SmallVec<[_; 6]>>();
         attrs.sort_by_key(|(k, _)| *k);
         // AttributeName validates qualified-name syntax before the key reaches this map.
         for (k, v) in attrs {

@@ -85,19 +85,28 @@ fn renderer_escapes_content_and_rejects_invalid_tag_names() {
 }
 
 #[test]
-fn start_tag_attr_hashmap_writes_attributes_in_key_order() {
+fn start_tag_attr_hashmap_preserves_order_when_attributes_spill() {
     let attrs = Attributes::from([
+        (attr_name!("z"), attr_value!("<&")),
+        (attr_name!("f"), attr_value!("6")),
+        (attr_name!("d"), attr_value!("4")),
         (attr_name!("b"), attr_value!("2")),
         (attr_name!("a"), attr_value!("1")),
+        (attr_name!("c"), attr_value!("3")),
+        (attr_name!("e"), attr_value!("5")),
     ]);
 
     let mut out = String::new();
     let mut renderer = svg::Renderer::new(&mut out);
     let mut tag = renderer.start_element("g").unwrap();
+    tag.attr(attr_name!("z"), attr_value!("old"));
     tag.attr_hashmap(&attrs);
     tag.finish_empty().unwrap();
 
-    assert_eq!(out, "<g a=\"1\" b=\"2\"/>\n");
+    assert_eq!(
+        out,
+        "<g z=\"&lt;&amp;\" a=\"1\" b=\"2\" c=\"3\" d=\"4\" e=\"5\" f=\"6\"/>\n"
+    );
 }
 
 #[test]
@@ -122,11 +131,19 @@ fn element_sets_validated_attributes_in_key_order() {
     let value = AttributeValue::new("<&").unwrap();
     let element = svg::Element::new(element_name!("g"))
         .set(attr_name!("id"), attr_value!("before"))
-        .set_all([(attr_name!("id"), attr_value!("after")), (name, value)]);
+        .set_all([
+            (attr_name!("id"), attr_value!("after")),
+            (attr_name!("z"), attr_value!("5")),
+            (attr_name!("d"), attr_value!("4")),
+            (attr_name!("b"), attr_value!("2")),
+            (name, value),
+            (attr_name!("a"), attr_value!("1")),
+            (attr_name!("c"), attr_value!("3")),
+        ]);
 
     assert_eq!(
         element.to_string(),
-        "<g data-note=\"&lt;&amp;\" id=\"after\"/>\n"
+        "<g a=\"1\" b=\"2\" c=\"3\" d=\"4\" data-note=\"&lt;&amp;\" id=\"after\" z=\"5\"/>\n"
     );
 }
 
