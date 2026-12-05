@@ -2,6 +2,7 @@ use std::{
     borrow::Cow,
     collections::{HashMap, hash_map::Entry},
     fmt,
+    ops::{Add, AddAssign},
 };
 
 /// Custom SVG attributes indexed by their validated names.
@@ -86,6 +87,16 @@ impl std::error::Error for InvalidAttributeName {}
 /// Conversions from primitive integers and floats use their standard
 /// [`Display`](fmt::Display) representation.
 /// Callers using [`Self::from_string_unchecked`] are responsible for character validity.
+///
+/// Use `+` or `+=` to concatenate values. Include any separator explicitly.
+///
+/// ```
+/// use railroad::attr_value;
+///
+/// let mut classes = attr_value!("railroad") + attr_value!(" railroad-dark");
+/// classes += attr_value!(" example");
+/// assert_eq!(classes.as_str(), "railroad railroad-dark example");
+/// ```
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AttributeValue(Cow<'static, str>);
 
@@ -158,6 +169,21 @@ impl TryFrom<String> for AttributeValue {
     }
 }
 
+impl Add for AttributeValue {
+    type Output = Self;
+
+    fn add(mut self, rhs: Self) -> Self {
+        self += rhs;
+        self
+    }
+}
+
+impl AddAssign for AttributeValue {
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 += rhs.0;
+    }
+}
+
 // Primitive numbers format using only characters allowed by XML 1.0.
 macro_rules! impl_numeric_attribute_value {
     ($($ty:ty),+ $(,)?) => {
@@ -195,14 +221,33 @@ impl std::error::Error for InvalidAttributeValue {}
 
 /// Access the custom attributes on the outer SVG element of a node.
 ///
+/// Nodes should implement this trait if they allow access to attributes on their enclosing element.
+/// The wrapper-types ensure that attribute names / values do not escape the markup.
+///
 /// Attributes supplied by the node during rendering take precedence over custom
 /// values for the same name.
 ///
 /// ```
-/// use railroad::{HasAttributes, Terminal, attr_name, attr_value};
+/// use railroad::{AttributeName, HasAttributes, Node, Terminal, attr_name, attr_value, svg};
 ///
 /// let mut terminal = Terminal::new("item".to_owned());
 /// terminal.attr(attr_name!("data-id")).or_insert(attr_value!("example"));
+///
+/// let attr1: AttributeName = attr_name!("foobar"); // Compile-time validated, no allocation
+/// let attr2: AttributeName = AttributeName::from_static(&["foo", "foobar"][1]); // Run-time validated, no allocation
+/// let attr3: AttributeName = AttributeName::new(&format!("bar{}", "foo")).unwrap(); // Run-time validated, allocated
+///
+/// terminal.attr(attr1).or_insert(attr_value!("bar"));
+/// terminal.attr(attr2).and_modify(|v| *v += attr_value!(" is not foo"));
+/// terminal.attr(attr3).or_insert(12345.into());
+///
+/// let mut out = String::new();
+/// let mut renderer = svg::Renderer::new(&mut out);
+/// terminal.render(&mut renderer, 0, 0, svg::HDir::LTR).unwrap();
+///
+/// assert!(out.contains(r#"data-id="example""#));
+/// assert!(out.contains(r#"foobar="bar is not foo""#));
+/// assert!(out.contains(r#"barfoo="12345""#));
 /// ```
 pub trait HasAttributes {
     /// Return the map entry for a validated attribute name.

@@ -10,7 +10,7 @@ fn literal_and_runtime_names_access_the_same_entry() {
         .or_insert(attr_value!("original"));
     node.try_attr("data-名")
         .unwrap()
-        .and_modify(|value| *value = AttributeValue::try_from(String::from("<&\"")).unwrap());
+        .and_modify(|value| *value += AttributeValue::try_from(String::from("<&\"")).unwrap());
     assert!(node.try_attr("foo bar").is_err());
 
     let mut streamed = String::new();
@@ -19,7 +19,7 @@ fn literal_and_runtime_names_access_the_same_entry() {
     let drawn = node.draw(0, 0, svg::HDir::LTR).to_string();
     for output in [streamed, drawn] {
         assert_eq!(output.matches("data-名=").count(), 1);
-        assert!(output.contains("data-名=\"&lt;&amp;&quot;\""));
+        assert!(output.contains("data-名=\"original&lt;&amp;&quot;\""));
         assert!(!output.contains("foo bar"));
     }
 }
