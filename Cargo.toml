@@ -7,7 +7,7 @@ description = "A library to create syntax-diagrams as Scalable Vector Graphics"
 repository = "https://github.com/lukaslueg/railroad"
 documentation = "https://docs.rs/railroad"
 readme = "README.md"
-exclude = ["examples/*.jpeg", "examples/*.jpg", "examples/*.png", "examples/*.html"]
+exclude = ["examples/*.jpeg", "examples/*.jpg", "examples/*.png", "examples/*.html", "examples/vocabulary/*.svg"]
 edition = "2024"
 rust-version = "1.88"
 
