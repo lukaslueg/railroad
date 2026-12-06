@@ -40,7 +40,7 @@ impl Vocabulary {
     }
 
     fn bare_entry(&mut self, slug: &str, title: &str, description: &str, node: impl Node) {
-        let mut diagram = Diagram::new_with_stylesheet(node, &Stylesheet::Light);
+        let mut diagram = Diagram::new_with_stylesheet(node, &Theme::Light);
         // Explicit dimensions preserve a consistent scale when images are embedded.
         let width = diagram.width().to_string();
         let height = diagram.height().to_string();

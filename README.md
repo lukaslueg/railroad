@@ -23,7 +23,7 @@ seq.push(Box::new(Start))
    .push(Box::new(NonTerminal::new("syntax".to_owned())))
    .push(Box::new(End));
 
-let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::Light);
+let dia = Diagram::new_with_stylesheet(seq, &Theme::Light);
 println!("{}", dia);
 ```
 
@@ -703,13 +703,45 @@ Run `cargo run --example visuals` to generate `examples/visuals.html` for manual
 
 ## Validation
 
-The test suite validates SVG test cases against the W3C SVG 1.1 DTD and all bundled CSS stylesheets with the Nu Html Checker. A validation failure caused by the library's provided nodes, rendering methods, or bundled stylesheets is considered a bug and should be reported as such.
+The test suite validates SVG test cases against the W3C SVG 1.1 DTD and the bundled stylesheet with the Nu Html Checker. A validation failure caused by the library's provided nodes, rendering methods, or bundled stylesheet is considered a bug and should be reported as such.
 
 ---
 
 ## Themes
 
-Choose a built-in [theme](https://docs.rs/railroad/latest/railroad/enum.Stylesheet.html) or add custom CSS with `Diagram::add_css`.
+For self-contained SVGs, use `Diagram::new_with_stylesheet` to select a built-in
+[theme](https://docs.rs/railroad/latest/railroad/enum.Theme.html) and embed
+the shared stylesheet. On an existing diagram, call `Diagram::embed_bundled_css`
+to embed it while preserving the theme you selected.
+
+For inline diagrams, load `railroad::DEFAULT_CSS` once in the embedding page and
+select a theme on each diagram. A later call replaces the previous selection.
+
+```rust
+use railroad::{Diagram, Theme, Terminal};
+
+let mut diagram = Diagram::new(Terminal::new("item".to_owned()));
+diagram.set_theme(Theme::Coal);
+```
+
+The root SVG has the classes `railroad railroad-themed railroad-theme-coal`.
+Use `railroad-themed` to style all themed diagrams and `railroad-theme-*` classes
+to target individual themes. The available suffixes are `light`, `dark`,
+`light-safe`, `dark-safe`, `rust`, `coal`, `navy`, and `ayu`.
+
+To switch a group of diagrams in the browser, put them inside an element
+with an ID such as `live-examples` and replace each diagram's theme class.
+
+```js
+for (const svg of document.querySelectorAll("#live-examples svg.railroad-themed")) {
+  const current = [...svg.classList].find(name => name.startsWith("railroad-theme-"));
+  if (current) {
+    svg.classList.replace(current, "railroad-theme-dark");
+  }
+}
+```
+
+Supply custom CSS from the page or embed it with `Diagram::add_css`.
 
 ### Default light
 ![Default light](examples/theme_light.jpg)

@@ -47,17 +47,8 @@ jobs:
           java-version: "17"
       - name: Download Nu checker
         run: curl --fail --location --silent --show-error https://github.com/validator/validator/releases/download/latest/vnu.jar --output /tmp/vnu.jar
-      - name: Validate bundled stylesheets
-        run: |
-          java -jar /tmp/vnu.jar --errors-only --css \
-            src/stylesheet_light.css \
-            src/stylesheet_dark.css \
-            src/stylesheet_light_safe.css \
-            src/stylesheet_dark_safe.css \
-            src/stylesheet_rust.css \
-            src/stylesheet_coal.css \
-            src/stylesheet_navy.css \
-            src/stylesheet_ayu.css
+      - name: Validate bundled stylesheet
+        run: java -jar /tmp/vnu.jar --errors-only --css src/stylesheet.css
       - name: Generate Markdown HTML fixtures
         run: cargo test --no-default-features --test markdown write_html_fixtures -- --ignored
       - name: Validate Markdown HTML

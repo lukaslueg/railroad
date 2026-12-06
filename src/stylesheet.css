@@ -1,0 +1,275 @@
+/*
+The Rust, Coal, Navy, and Ayu palettes are derived from mdBook (MPL-2.0).
+https://github.com/rust-lang/mdBook/blob/b90df240a318da0c59ec3efe6b75a58f63c6c459/crates/mdbook-html/front-end/css/variables.css
+
+Keep the common and theme-specific selectors at equal specificity so callers
+can override them with their own stylesheets.
+*/
+/* Grid backgrounds for browser rendering. */
+.railroad-theme-light {
+  background-color: hsl(30, 20%, 95%);
+  background-image: linear-gradient(to right, rgba(30, 30, 30, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(30, 30, 30, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-dark {
+  background-color: hsl(230, 10%, 20%);
+  background-image: linear-gradient(to right, rgba(150, 150, 150, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(150, 150, 150, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-rust {
+  background-color: hsl(60, 9%, 87%);
+  background-image: linear-gradient(to right, rgba(38, 38, 37, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(38, 38, 37, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-coal {
+  background-color: hsl(200, 7%, 8%);
+  background-image: linear-gradient(to right, rgba(152, 163, 173, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(152, 163, 173, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-navy {
+  background-color: hsl(226, 23%, 11%);
+  background-image: linear-gradient(to right, rgba(188, 189, 208, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(188, 189, 208, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-ayu {
+  background-color: hsl(210, 25%, 8%);
+  background-image: linear-gradient(to right, rgba(197, 197, 197, .05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(197, 197, 197, .05) 1px, transparent 1px);
+}
+
+.railroad-theme-light,
+.railroad-theme-dark,
+.railroad-theme-rust,
+.railroad-theme-coal,
+.railroad-theme-navy,
+.railroad-theme-ayu {
+  background-size: 15px 15px;
+}
+
+/* The render-safe themes paint the SVG canvas instead of the CSS background. */
+.railroad-themed rect.railroad_canvas {
+  stroke-width: 0px;
+  fill: none;
+}
+
+.railroad-theme-light-safe rect.railroad_canvas {
+  fill: hsl(30, 20%, 95%);
+}
+
+.railroad-theme-dark-safe rect.railroad_canvas {
+  fill: hsl(230, 10%, 20%);
+}
+
+.railroad-themed path {
+  stroke-width: 3px;
+  stroke: black;
+  fill: none;
+}
+
+.railroad-theme-dark path,
+.railroad-theme-dark-safe path {
+  stroke: hsl(200, 10%, 60%);
+}
+
+.railroad-theme-rust path {
+  stroke: #262625;
+}
+
+.railroad-theme-coal path {
+  stroke: #98a3ad;
+}
+
+.railroad-theme-navy path {
+  stroke: #bcbdd0;
+}
+
+.railroad-theme-ayu path {
+  stroke: #c5c5c5;
+}
+
+.railroad-themed .continuation circle,
+.railroad-themed .continuation-start circle,
+.railroad-themed .continuation-end circle {
+  fill: black;
+  stroke: none;
+}
+
+.railroad-theme-dark .continuation circle,
+.railroad-theme-dark .continuation-start circle,
+.railroad-theme-dark .continuation-end circle,
+.railroad-theme-dark-safe .continuation circle,
+.railroad-theme-dark-safe .continuation-start circle,
+.railroad-theme-dark-safe .continuation-end circle {
+  fill: hsl(200, 10%, 60%);
+}
+
+.railroad-theme-rust .continuation circle,
+.railroad-theme-rust .continuation-start circle,
+.railroad-theme-rust .continuation-end circle {
+  fill: #262625;
+}
+
+.railroad-theme-coal .continuation circle,
+.railroad-theme-coal .continuation-start circle,
+.railroad-theme-coal .continuation-end circle {
+  fill: #98a3ad;
+}
+
+.railroad-theme-navy .continuation circle,
+.railroad-theme-navy .continuation-start circle,
+.railroad-theme-navy .continuation-end circle {
+  fill: #bcbdd0;
+}
+
+.railroad-theme-ayu .continuation circle,
+.railroad-theme-ayu .continuation-start circle,
+.railroad-theme-ayu .continuation-end circle {
+  fill: #c5c5c5;
+}
+
+.railroad-themed .debug {
+  stroke-width: 1px;
+  stroke: red;
+}
+
+.railroad-themed text {
+  font: 14px monospace;
+  text-anchor: middle;
+}
+
+.railroad-theme-dark text,
+.railroad-theme-dark-safe text {
+  fill: hsl(230, 30%, 80%);
+}
+
+.railroad-theme-rust text {
+  fill: #262625;
+}
+
+.railroad-theme-coal text {
+  fill: #98a3ad;
+}
+
+.railroad-theme-navy text {
+  fill: #bcbdd0;
+}
+
+.railroad-theme-ayu text {
+  fill: #c5c5c5;
+}
+
+.railroad-themed .nonterminal text {
+  font-weight: bold;
+}
+
+.railroad-themed text.comment {
+  font: italic 12px monospace;
+}
+
+.railroad-themed rect,
+.railroad-themed .annotation > path.annotation-marker {
+  stroke-width: 3px;
+  stroke: black;
+  fill: hsl(-290, 70%, 90%);
+}
+
+.railroad-theme-dark rect,
+.railroad-theme-dark .annotation > path.annotation-marker,
+.railroad-theme-dark-safe rect,
+.railroad-theme-dark-safe .annotation > path.annotation-marker {
+  stroke: hsl(200, 10%, 50%);
+  fill: hsl(230, 20%, 20%);
+}
+
+.railroad-theme-rust rect,
+.railroad-theme-rust .annotation > path.annotation-marker {
+  stroke: #b38f6b;
+  fill: #b3a497;
+}
+
+.railroad-theme-coal rect,
+.railroad-theme-coal .annotation > path.annotation-marker {
+  stroke: #43484d;
+  fill: #1f2124;
+}
+
+.railroad-theme-navy rect,
+.railroad-theme-navy .annotation > path.annotation-marker {
+  stroke: #737480;
+  fill: #282e40;
+}
+
+.railroad-theme-ayu rect,
+.railroad-theme-ayu .annotation > path.annotation-marker {
+  stroke: #5c6773;
+  fill: #191f26;
+}
+
+.railroad-themed g.labeledbox > rect,
+.railroad-themed .annotation > path.annotation-connector {
+  stroke-width: 1px;
+  stroke: grey;
+  stroke-dasharray: 5px;
+  fill: rgb(90, 90, 150);
+  fill-opacity: .1;
+}
+
+.railroad-theme-rust g.labeledbox > rect,
+.railroad-theme-rust .annotation > path.annotation-connector {
+  stroke: #b38f6b;
+  fill: rgb(230, 159, 103);
+}
+
+.railroad-theme-coal g.labeledbox > rect,
+.railroad-theme-coal .annotation > path.annotation-connector {
+  stroke: #43484d;
+  fill: rgb(52, 115, 173);
+}
+
+.railroad-theme-navy g.labeledbox > rect,
+.railroad-theme-navy .annotation > path.annotation-connector {
+  stroke: #737480;
+  fill: rgb(43, 121, 162);
+}
+
+.railroad-theme-ayu g.labeledbox > rect,
+.railroad-theme-ayu .annotation > path.annotation-connector {
+  stroke: #5c6773;
+  fill: rgb(255, 180, 84);
+}
+
+.railroad-themed .annotation > path.annotation-connector {
+  fill: none;
+}
+
+/* Annotation markers use wavy arrows distinct from rail traversal arrows. */
+.railroad-themed .annotation > path.annotation-direction {
+  stroke-width: 2px;
+  stroke: black;
+}
+
+.railroad-theme-dark .annotation > path.annotation-direction,
+.railroad-theme-dark-safe .annotation > path.annotation-direction {
+  stroke: hsl(230, 30%, 80%);
+}
+
+.railroad-theme-rust .annotation > path.annotation-direction {
+  stroke: #262625;
+}
+
+.railroad-theme-coal .annotation > path.annotation-direction {
+  stroke: #98a3ad;
+}
+
+.railroad-theme-navy .annotation > path.annotation-direction {
+  stroke: #bcbdd0;
+}
+
+.railroad-theme-ayu .annotation > path.annotation-direction {
+  stroke: #c5c5c5;
+}

@@ -15,7 +15,8 @@ fn main() {
 
     macro_rules! raw_dia {
         ($r:expr) => {
-            let dia = Diagram::with_default_css($r);
+            let mut dia = Diagram::new($r);
+            dia.set_theme(Theme::Light);
             writeln!(f, "<div style=\"width: {}px; height: auto; max-width: 100%; max-height: 100%\">{}</div>", dia.width(), dia).unwrap();
         };
     }
@@ -91,16 +92,18 @@ fn main() {
     }
 
     f.write_all(b"<!DOCTYPE html><html>").unwrap();
-    f.write_all(
-        br#"
+    write!(
+        f,
+        r#"
 <head>
     <meta charset="utf-8">
     <title>Railroad diagram examples</title>
     <style type="text/css">
-        svg.railroad {
+        {DEFAULT_CSS}
+        svg.railroad {{
             border: 1px solid;
             margin: 10px;
-        }
+        }}
     </style>
 </head>"#,
     )

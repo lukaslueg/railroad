@@ -1,7 +1,7 @@
 mod common;
 
 use railroad::{
-    DEFAULT_CSS, Diagram, HasAttributes, Node, NodeGeometry, Start, Terminal, attr_name,
+    DEFAULT_CSS, Diagram, HasAttributes, Node, NodeGeometry, Start, Terminal, Theme, attr_name,
     attr_value, element_name, svg,
 };
 use std::{fmt, io};
@@ -10,7 +10,7 @@ use crate::common::{basic_sequence, render_svg};
 
 #[test]
 fn diagram_includes_stylesheets_attributes_and_extra_elements() {
-    let mut diagram = Diagram::new_with_stylesheet(basic_sequence(), &railroad::Stylesheet::Light);
+    let mut diagram = Diagram::new_with_stylesheet(basic_sequence(), &Theme::Light);
     diagram.add_css(".accent { fill: rebeccapurple; }");
     diagram.add_element(svg::Element::new(element_name!("defs")).add(
         svg::Element::new(element_name!("marker")).set(attr_name!("id"), attr_value!("arrow")),
@@ -22,7 +22,7 @@ fn diagram_includes_stylesheets_attributes_and_extra_elements() {
     let svg = diagram.to_string();
 
     assert!(svg.starts_with("<svg"));
-    assert!(svg.contains("class=\"railroad\""));
+    assert!(svg.contains("class=\"railroad railroad-themed railroad-theme-light\""));
     assert!(svg.contains("viewBox=\"0 0 "));
     assert!(svg.contains("data-kind=\"demo\""));
     assert!(svg.contains(svg::encode_minimal(DEFAULT_CSS).as_ref()));
@@ -30,6 +30,67 @@ fn diagram_includes_stylesheets_attributes_and_extra_elements() {
     assert!(svg.contains("<defs>"));
     assert!(svg.contains("id=\"arrow\""));
     assert!(svg.contains("class=\"railroad_canvas\""));
+}
+
+#[test]
+fn theme_selection_replaces_the_root_class_independently_of_css() {
+    let mut diagram = Diagram::new(basic_sequence());
+    let unstyled = diagram.to_string();
+    assert!(unstyled.contains("class=\"railroad\""));
+    assert!(!unstyled.contains("<style"));
+
+    diagram.set_theme(Theme::Coal);
+    assert!(
+        diagram
+            .to_string()
+            .contains("class=\"railroad railroad-themed railroad-theme-coal\"")
+    );
+    assert!(!diagram.to_string().contains("<style"));
+
+    diagram.add_css(".railroad-theme-dark path { stroke: navy; }");
+    diagram.set_theme(Theme::Dark);
+    let dark = diagram.to_string();
+    assert!(dark.contains("class=\"railroad railroad-themed railroad-theme-dark\""));
+    assert!(dark.contains(".railroad-theme-dark path { stroke: navy; }"));
+    assert_eq!(dark.matches("<style ").count(), 1);
+    assert!(
+        diagram
+            .draw(0, 0, svg::HDir::LTR)
+            .to_string()
+            .contains("class=\"railroad railroad-themed railroad-theme-dark\"")
+    );
+
+    diagram.set_theme(Theme::Dark);
+    assert_eq!(diagram.to_string(), dark);
+}
+
+#[test]
+fn embedding_bundled_css_preserves_the_selected_theme() {
+    let mut diagram = Diagram::new(basic_sequence());
+    diagram.set_theme(Theme::Dark);
+    diagram.embed_bundled_css();
+    let svg = diagram.to_string();
+    assert!(svg.contains("class=\"railroad railroad-themed railroad-theme-dark\""));
+    assert!(svg.contains(svg::encode_minimal(DEFAULT_CSS).as_ref()));
+    assert_eq!(svg.matches("<style ").count(), 1);
+
+    diagram.embed_bundled_css();
+    assert_eq!(diagram.to_string(), svg);
+}
+
+#[test]
+fn adding_bundled_stylesheet_again_only_changes_the_theme() {
+    let mut diagram = Diagram::new_with_stylesheet(basic_sequence(), &Theme::Coal);
+    diagram.add_css("svg.railroad path { stroke: navy; }");
+    let coal = diagram.to_string();
+    diagram.add_stylesheet(&Theme::Dark);
+    let expected = coal.replacen(
+        "class=\"railroad railroad-themed railroad-theme-coal\"",
+        "class=\"railroad railroad-themed railroad-theme-dark\"",
+        1,
+    );
+    assert_ne!(expected, coal);
+    assert_eq!(diagram.to_string(), expected);
 }
 
 #[test]

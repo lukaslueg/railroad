@@ -152,17 +152,17 @@ fn main() {
         .push(Box::new(Terminal::new("BEGIN".to_owned())))
         .push(Box::new(NonTerminal::new("syntax".to_owned())))
         .push(Box::new(End));
-    let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::LightRendersafe);
+    let dia = Diagram::new_with_stylesheet(seq, &Theme::LightRendersafe);
     let png_buffer = render::to_png(&dia.to_string(), &render::FitTo::default()).unwrap();
     let mut f = fs::File::create("examples/render.png").unwrap();
     f.write_all(&png_buffer).unwrap();
 
-    let dia = Diagram::new_with_stylesheet(column_constraint(), &Stylesheet::LightRendersafe);
+    let dia = Diagram::new_with_stylesheet(column_constraint(), &Theme::LightRendersafe);
     let png_buffer = render::to_png(&dia.to_string(), &render::FitTo::MaxWidth(1800)).unwrap();
     let mut f = fs::File::create("examples/column_constraint.png").unwrap();
     f.write_all(&png_buffer).unwrap();
 
-    let dia = Diagram::new_with_stylesheet(create_table_stmt(), &Stylesheet::LightRendersafe);
+    let dia = Diagram::new_with_stylesheet(create_table_stmt(), &Theme::LightRendersafe);
     let png_buffer = render::to_png(&dia.to_string(), &render::FitTo::MaxWidth(1800)).unwrap();
     let mut f = fs::File::create("examples/create_table_stmt.png").unwrap();
     f.write_all(&png_buffer).unwrap();

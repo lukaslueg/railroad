@@ -1,4 +1,4 @@
-use railroad::{Diagram, End, Node, Sequence, Start, Stylesheet, Terminal};
+use railroad::{Diagram, End, Node, Sequence, Start, Terminal, Theme};
 
 #[allow(dead_code)]
 pub fn boxed<N>(node: N) -> Box<dyn Node>
@@ -22,5 +22,5 @@ pub fn render_svg<N>(node: N) -> String
 where
     N: Node,
 {
-    Diagram::new_with_stylesheet(node, &Stylesheet::Light).to_string()
+    Diagram::new_with_stylesheet(node, &Theme::Light).to_string()
 }

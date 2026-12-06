@@ -5,19 +5,19 @@
 
 use pulldown_cmark::{Parser, html};
 use railroad::{
-    Diagram, HasAttributes, Link, Node, Stylesheet, Terminal, attr_name, attr_value, element_name,
-    svg,
+    DEFAULT_CSS, Diagram, HasAttributes, Link, Node, Terminal, Theme, attr_name, attr_value,
+    element_name, svg,
 };
 
-const STYLESHEETS: [(&str, Stylesheet); 8] = [
-    ("light", Stylesheet::Light),
-    ("dark", Stylesheet::Dark),
-    ("light-safe", Stylesheet::LightRendersafe),
-    ("dark-safe", Stylesheet::DarkRendersafe),
-    ("rust", Stylesheet::Rust),
-    ("coal", Stylesheet::Coal),
-    ("navy", Stylesheet::Navy),
-    ("ayu", Stylesheet::Ayu),
+const THEMES: [(&str, Theme); 8] = [
+    ("light", Theme::Light),
+    ("dark", Theme::Dark),
+    ("light-safe", Theme::LightRendersafe),
+    ("dark-safe", Theme::DarkRendersafe),
+    ("rust", Theme::Rust),
+    ("coal", Theme::Coal),
+    ("navy", Theme::Navy),
+    ("ayu", Theme::Ayu),
 ];
 
 // Implements only the element API, as a downstream node would.
@@ -72,10 +72,10 @@ fn diagrams() -> Vec<(String, Diagram<Box<dyn Node>>)> {
         "/* < & > */\nsvg.railroad > text { fill: red; }\n\nsvg.railroad path { stroke: blue; }\n",
     );
     diagrams.push(("custom-css".to_owned(), custom_css));
-    diagrams.extend(STYLESHEETS.map(|(name, style)| {
+    diagrams.extend(THEMES.map(|(name, theme)| {
         (
             name.to_owned(),
-            Diagram::new_with_stylesheet(terminal(), &style),
+            Diagram::new_with_stylesheet(terminal(), &theme),
         )
     }));
     diagrams
@@ -101,12 +101,16 @@ fn markdown_html(svg: &str) -> String {
 }
 
 #[test]
-fn bundled_stylesheets_match_runtime_escaping() {
+fn bundled_stylesheet_matches_runtime_escaping() {
     let root = || Terminal::new("test".to_owned());
-    for (name, style) in STYLESHEETS {
-        let bundled = Diagram::new_with_stylesheet(root(), &style);
+    for (name, theme) in THEMES {
+        let bundled = Diagram::new_with_stylesheet(root(), &theme);
         let mut custom = Diagram::new(root());
-        custom.add_css(style.stylesheet());
+        custom.set_theme(theme);
+        custom.add_css(DEFAULT_CSS);
+        assert!(bundled.to_string().contains(&format!(
+            "class=\"railroad railroad-themed railroad-theme-{name}\""
+        )));
         assert_eq!(renderings(&bundled), renderings(&custom), "{name}");
     }
 }

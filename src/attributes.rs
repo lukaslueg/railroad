@@ -93,9 +93,9 @@ impl std::error::Error for InvalidAttributeName {}
 /// ```
 /// use railroad::attr_value;
 ///
-/// let mut classes = attr_value!("railroad") + attr_value!(" railroad-dark");
+/// let mut classes = attr_value!("railroad") + attr_value!(" railroad-theme-dark");
 /// classes += attr_value!(" example");
-/// assert_eq!(classes.as_str(), "railroad railroad-dark example");
+/// assert_eq!(classes.as_str(), "railroad railroad-theme-dark example");
 /// ```
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AttributeValue(Cow<'static, str>);

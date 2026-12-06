@@ -127,7 +127,7 @@ fn repair_monospace_alias(fonts: &mut fontdb::Database) {
 ///    .push(Box::new(Terminal::new("BEGIN".to_owned())))
 ///    .push(Box::new(NonTerminal::new("syntax".to_owned())))
 ///    .push(Box::new(End));
-/// let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::Light);
+/// let dia = Diagram::new_with_stylesheet(seq, &Theme::Light);
 /// let svg_src = dia.to_string();
 ///
 /// let png_buffer: Vec<u8> = render::to_png(&svg_src, &render::FitTo::default()).unwrap();
@@ -161,16 +161,13 @@ pub fn to_png(svg_src: &str, fit_to: &FitTo) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Diagram, Stylesheet, Terminal};
+    use crate::{Diagram, Terminal, Theme};
 
     const PNG_MAGIC: [u8; 4] = [0x89, 0x50, 0x4e, 0x47];
 
     fn make_svg() -> String {
-        Diagram::new_with_stylesheet(
-            Terminal::new("test".to_owned()),
-            &Stylesheet::LightRendersafe,
-        )
-        .to_string()
+        Diagram::new_with_stylesheet(Terminal::new("test".to_owned()), &Theme::LightRendersafe)
+            .to_string()
     }
 
     fn font_database(families: &[(&str, bool)]) -> fontdb::Database {

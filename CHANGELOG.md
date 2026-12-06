@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Fix typo in dark+rendersafe default stylesheet
 - Try to pick _some_ monospace font in case fontdb does not advertise one under that name
 - Don't panic on internal errors with using `Diagram::write()`
+- Add `Diagram::set_theme` and `Diagram::embed_bundled_css` to select a theme
+  and embed the shared stylesheet independently.
 - Set MSRV (1.88)
 
 ### Migrating from 0.3 to 0.4
@@ -43,6 +45,10 @@ Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
   `Element::set` and `set_all`.
 - Use `Link::try_new` if the URI may contain characters forbidden by XML 1.0.
   `Link::new` now panics on those characters.
+- `Stylesheet` is now `Theme`. Load `DEFAULT_CSS` for all bundled themes in place
+  of `Stylesheet::stylesheet()` and call `Diagram::set_theme` on each inline
+  diagram. For a self-contained SVG, use `Diagram::new_with_stylesheet` or call
+  `Diagram::embed_bundled_css` after selecting the theme.
 - For PNG rendering, `render::to_png` keeps its signature. If you use `resvg`
   types from its errors, import them through `railroad::resvg` or update your
   direct `resvg` dependency to 0.50.
@@ -144,4 +150,4 @@ Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
 [0.1.1]: https://github.com/lukaslueg/railroad/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/lukaslueg/railroad/releases/tag/0.1.0
 
-[`Stylesheet`]: https://docs.rs/railroad/latest/railroad/enum.Stylesheet.html
+[`Stylesheet`]: https://docs.rs/railroad/0.3.12/railroad/enum.Stylesheet.html

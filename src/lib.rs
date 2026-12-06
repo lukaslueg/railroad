@@ -39,7 +39,7 @@
 //!    .push(Box::new(End));
 //!
 //! // The library computes geometry; CSS controls appearance.
-//! let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::Light);
+//! let dia = Diagram::new_with_stylesheet(seq, &Theme::Light);
 //!
 //! // Formatting a `Diagram` produces its SVG.
 //! println!("<html>{}</html>", dia);
@@ -104,7 +104,10 @@ fn text_width(s: &str) -> usize {
     s.width() + (s.width() / 20)
 }
 
-/// Built-in CSS themes for diagrams.
+/// Built-in themes for diagrams.
+///
+/// [`Diagram::set_theme`] selects one `railroad-theme-*` class on the root SVG.
+/// [`DEFAULT_CSS`] provides the styles for all themes.
 ///
 /// ```rust
 /// use railroad::*;
@@ -114,12 +117,12 @@ fn text_width(s: &str) -> usize {
 ///    .push(Box::new(Terminal::new("Foobar".to_owned())))
 ///    .push(Box::new(End));
 ///
-/// let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::Light);
+/// let dia = Diagram::new_with_stylesheet(seq, &Theme::Light);
 /// println!("{}", dia);
 /// ```
 #[derive(Debug, Default, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 #[non_exhaustive]
-pub enum Stylesheet {
+pub enum Theme {
     /// The default light theme.
     #[default]
     Light,
@@ -139,16 +142,11 @@ pub enum Stylesheet {
     Ayu,
 }
 
-struct StylesheetSource {
-    raw: &'static str,
-    escaped: &'static str,
-}
-
-impl Stylesheet {
+impl Theme {
     /// Return a dark theme, keeping the render-safe variant when applicable.
     ///
-    /// Dark Rust Reference themes are returned unchanged. [`Stylesheet::Rust`]
-    /// becomes [`Stylesheet::Dark`].
+    /// Dark Rust Reference themes are returned unchanged. [`Theme::Rust`]
+    /// becomes [`Theme::Dark`].
     #[must_use]
     pub const fn to_dark(&self) -> Self {
         match self {
@@ -160,8 +158,8 @@ impl Stylesheet {
 
     /// Return a light theme, keeping the render-safe variant when applicable.
     ///
-    /// [`Stylesheet::Rust`] is returned unchanged. Dark Rust Reference themes
-    /// become [`Stylesheet::Light`].
+    /// [`Theme::Rust`] is returned unchanged. Dark Rust Reference themes
+    /// become [`Theme::Light`].
     #[must_use]
     pub const fn to_light(&self) -> Self {
         match self {
@@ -176,49 +174,28 @@ impl Stylesheet {
     pub const fn is_light(&self) -> bool {
         matches!(self, Self::Light | Self::LightRendersafe | Self::Rust)
     }
-
-    /// The CSS for this stylesheet.
-    #[must_use]
-    pub const fn stylesheet(self) -> &'static str {
-        self.source().raw
-    }
-
-    const fn source(self) -> StylesheetSource {
-        macro_rules! stylesheet {
-            ($file:literal) => {{
-                const RAW: &str = include_str!($file);
-                const LEN: usize = svg::escape_text_into(RAW, None);
-                static BYTES: [u8; LEN] = {
-                    let mut bytes = [0; LEN];
-                    assert!(svg::escape_text_into(RAW, Some(&mut bytes)) == LEN);
-                    bytes
-                };
-                const ESCAPED: &str = match std::str::from_utf8(&BYTES) {
-                    Ok(css) => css,
-                    Err(_) => panic!("escaped stylesheet must be UTF-8"),
-                };
-                StylesheetSource {
-                    raw: RAW,
-                    escaped: ESCAPED,
-                }
-            }};
-        }
-
-        match self {
-            Self::Light => stylesheet!("stylesheet_light.css"),
-            Self::Dark => stylesheet!("stylesheet_dark.css"),
-            Self::LightRendersafe => stylesheet!("stylesheet_light_safe.css"),
-            Self::DarkRendersafe => stylesheet!("stylesheet_dark_safe.css"),
-            Self::Rust => stylesheet!("stylesheet_rust.css"),
-            Self::Coal => stylesheet!("stylesheet_coal.css"),
-            Self::Navy => stylesheet!("stylesheet_navy.css"),
-            Self::Ayu => stylesheet!("stylesheet_ayu.css"),
-        }
-    }
 }
 
-/// CSS for the default light theme.
-pub const DEFAULT_CSS: &str = Stylesheet::Light.stylesheet();
+/// Shared CSS for all built-in themes.
+///
+/// For inline diagrams, load this stylesheet once in the embedding page and
+/// call [`Diagram::set_theme`] on each diagram. For a self-contained SVG, call
+/// [`Diagram::set_theme`] and [`Diagram::embed_bundled_css`], or use
+/// [`Diagram::new_with_stylesheet`] to do both.
+pub const DEFAULT_CSS: &str = include_str!("stylesheet.css");
+
+static ESCAPED_DEFAULT_CSS: &str = {
+    const LEN: usize = svg::escape_text_into(DEFAULT_CSS, None);
+    static BYTES: [u8; LEN] = {
+        let mut bytes = [0; LEN];
+        assert!(svg::escape_text_into(DEFAULT_CSS, Some(&mut bytes)) == LEN);
+        bytes
+    };
+    match std::str::from_utf8(&BYTES) {
+        Ok(css) => css,
+        Err(_) => panic!("escaped stylesheet must be UTF-8"),
+    }
+};
 
 /// Computed dimensions for a node and its children, used by the geometry-aware
 /// drawing and rendering methods.
@@ -310,7 +287,7 @@ impl NodeGeometry {
 /// use std::collections::hash_map::Entry;
 /// use railroad::{
 ///     AttributeName, AttributeValue, Attributes, Diagram, HasAttributes, Node,
-///     Stylesheet, Terminal, attr_name, attr_value, element_name, svg,
+///     Theme, Terminal, attr_name, attr_value, element_name, svg,
 /// };
 ///
 /// struct RedFrame<N> {
@@ -394,7 +371,7 @@ impl NodeGeometry {
 /// assert_eq!(node.entry_height(), child_entry_height + border);
 /// assert_eq!(node.width(), child_width + 2 * border);
 /// assert_eq!(node.height(), child_height + 2 * border);
-/// let diagram = Diagram::new_with_stylesheet(node, &Stylesheet::Light);
+/// let diagram = Diagram::new_with_stylesheet(node, &Theme::Light);
 /// let output = diagram.to_string();
 /// assert!(output.starts_with("<svg"));
 /// assert!(output.contains("<g data-role=\"example\">"));
@@ -1800,9 +1777,10 @@ impl Node for Empty {
 
 /// A container that renders a node tree as a complete SVG document.
 ///
-/// `Diagram` wraps a root [`Node`] and emits an `<svg>` element. Add stylesheets
-/// with [`Diagram::add_stylesheet`] or [`Diagram::add_css`], and extra SVG elements
-/// with [`Diagram::add_element`].
+/// `Diagram` wraps a root [`Node`] and emits an `<svg>` element. Select a theme
+/// with [`Diagram::set_theme`] and embed the bundled CSS with
+/// [`Diagram::embed_bundled_css`]. Add custom CSS with [`Diagram::add_css`] or
+/// extra SVG elements with [`Diagram::add_element`].
 ///
 /// Formatting the diagram or calling [`Diagram::write`] computes geometry before
 /// rendering and passes it to the node's geometry-aware rendering method.
@@ -1819,7 +1797,7 @@ impl Node for Empty {
 ///
 /// let dia = Diagram::new_with_stylesheet(
 ///     Sequence::new(vec![Box::new(Start) as Box<dyn Node>, Box::new(End)]),
-///     &Stylesheet::Light,
+///     &Theme::Light,
 /// );
 /// let svg = dia.to_string();
 /// assert!(svg.starts_with("<svg"));
@@ -1827,6 +1805,8 @@ impl Node for Empty {
 #[derive(Debug, Clone)]
 pub struct Diagram<N> {
     root: N,
+    theme: Option<Theme>,
+    has_bundled_css: bool,
     extra_attributes: Attributes,
     extra_elements: Vec<svg::Element>,
 }
@@ -1856,12 +1836,14 @@ impl<N> Diagram<N> {
     pub fn new(root: N) -> Self {
         Self {
             root,
+            theme: None,
+            has_bundled_css: false,
             extra_attributes: Attributes::default(),
             extra_elements: Vec::default(),
         }
     }
 
-    /// Create a diagram with the given root node and stylesheet.
+    /// Create a diagram that selects a theme and embeds the shared stylesheet.
     ///
     /// ```rust
     /// use railroad::*;
@@ -1871,30 +1853,52 @@ impl<N> Diagram<N> {
     ///    .push(Box::new(Terminal::new("Foobar".to_owned())))
     ///    .push(Box::new(End));
     ///
-    /// let dia = Diagram::new_with_stylesheet(seq, &Stylesheet::Light);
+    /// let dia = Diagram::new_with_stylesheet(seq, &Theme::Light);
     /// println!("{}", dia);
     /// ```
-    pub fn new_with_stylesheet(root: N, style: &Stylesheet) -> Self {
+    pub fn new_with_stylesheet(root: N, theme: &Theme) -> Self {
         let mut dia = Self::new(root);
-        dia.add_stylesheet(style);
+        dia.add_stylesheet(theme);
         dia
     }
 
-    /// Create a diagram with the default light stylesheet.
+    /// Create a diagram with the light theme and the shared stylesheet.
     pub fn with_default_css(root: N) -> Self {
         let mut dia = Self::new(root);
         dia.add_default_css();
         dia
     }
 
-    /// Add the CSS for `style` as an additional `<style>` element.
-    pub fn add_stylesheet(&mut self, style: &Stylesheet) {
-        self.add_element(Self::style_element().static_escaped_text(style.source().escaped));
+    /// Set the theme on the root SVG.
+    ///
+    /// Each call replaces the previous theme. The CSS can come from the
+    /// embedding page, from [`Diagram::add_css`], or from the shared stylesheet
+    /// embedded by [`Diagram::embed_bundled_css`].
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = Some(theme);
     }
 
-    /// Add the default CSS as an additional `<style>` element.
+    /// Embed the shared stylesheet, preserving the current theme selection.
+    ///
+    /// Repeated calls embed a single stylesheet.
+    pub fn embed_bundled_css(&mut self) {
+        if !self.has_bundled_css {
+            self.add_element(Self::style_element().static_escaped_text(ESCAPED_DEFAULT_CSS));
+            self.has_bundled_css = true;
+        }
+    }
+
+    /// Select a theme and embed the shared stylesheet.
+    ///
+    /// Use [`Diagram::set_theme`] when the embedding page provides the CSS.
+    pub fn add_stylesheet(&mut self, theme: &Theme) {
+        self.set_theme(*theme);
+        self.embed_bundled_css();
+    }
+
+    /// Select the light theme and embed the shared stylesheet.
     pub fn add_default_css(&mut self) {
-        self.add_stylesheet(&Stylesheet::Light);
+        self.add_stylesheet(&Theme::Light);
     }
 
     /// Add the given CSS as an additional `<style>` element.
@@ -1910,6 +1914,24 @@ impl<N> Diagram<N> {
 
     fn style_element() -> svg::Element {
         svg::Element::new(element_name!("style")).set(attr_name!("type"), attr_value!("text/css"))
+    }
+
+    fn root_class(&self) -> AttributeValue {
+        match self.theme {
+            None => attr_value!("railroad"),
+            Some(Theme::Light) => attr_value!("railroad railroad-themed railroad-theme-light"),
+            Some(Theme::Dark) => attr_value!("railroad railroad-themed railroad-theme-dark"),
+            Some(Theme::LightRendersafe) => {
+                attr_value!("railroad railroad-themed railroad-theme-light-safe")
+            }
+            Some(Theme::DarkRendersafe) => {
+                attr_value!("railroad railroad-themed railroad-theme-dark-safe")
+            }
+            Some(Theme::Rust) => attr_value!("railroad railroad-themed railroad-theme-rust"),
+            Some(Theme::Coal) => attr_value!("railroad railroad-themed railroad-theme-coal"),
+            Some(Theme::Navy) => attr_value!("railroad railroad-themed railroad-theme-navy"),
+            Some(Theme::Ayu) => attr_value!("railroad railroad-themed railroad-theme-ayu"),
+        }
     }
 
     /// Add an SVG element to be written before the root node.
@@ -1944,11 +1966,7 @@ where
     N: Default,
 {
     fn default() -> Self {
-        Self {
-            root: Default::default(),
-            extra_attributes: Attributes::default(),
-            extra_elements: Vec::default(),
-        }
+        Self::new(N::default())
     }
 }
 
@@ -1996,7 +2014,7 @@ where
                 attr_name!("xmlns:xlink"),
                 attr_value!("http://www.w3.org/1999/xlink"),
             )
-            .set(attr_name!("class"), attr_value!("railroad"))
+            .set(attr_name!("class"), self.root_class())
             .set(
                 attr_name!("viewBox"),
                 AttributeValue::from_string_unchecked(format!("0 0 {} {}", geo.width, geo.height)),
@@ -2044,7 +2062,7 @@ where
             attr_name!("xmlns:xlink"),
             attr_value!("http://www.w3.org/1999/xlink"),
         );
-        svg_tag.attr(attr_name!("class"), attr_value!("railroad"));
+        svg_tag.attr(attr_name!("class"), self.root_class());
         svg_tag.attr(
             attr_name!("viewBox"),
             AttributeValue::from_string_unchecked(format!("0 0 {} {}", geo.width, geo.height)),

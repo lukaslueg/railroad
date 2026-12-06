@@ -1,7 +1,7 @@
 #![cfg(feature = "resvg")]
 
 use railroad::{
-    Diagram, Terminal,
+    Diagram, Terminal, Theme,
     render::{self, FitTo},
     resvg::tiny_skia::{ColorU8, Pixmap},
 };
@@ -27,6 +27,31 @@ fn png_contains_styled_terminal_and_monospace_text() {
         pixmap.pixels().contains(&text_fill),
         "missing monospace text fill (requires an installed monospace font)"
     );
+}
+
+#[test]
+fn caller_css_overrides_bundled_fill_in_either_order() {
+    let css = "svg.railroad rect { fill: #ff8000; }";
+    let fill = ColorU8::from_rgba(255, 128, 0, 255).premultiply();
+
+    for custom_first in [true, false] {
+        let mut diagram = Diagram::new(Terminal::new("item".to_owned()));
+        diagram.set_theme(Theme::DarkRendersafe);
+        if custom_first {
+            diagram.add_css(css);
+            diagram.embed_bundled_css();
+        } else {
+            diagram.embed_bundled_css();
+            diagram.add_css(css);
+        }
+
+        let png = render::to_png(&diagram.to_string(), &FitTo::MaxWidth(256)).unwrap();
+        let pixmap = Pixmap::decode_png(&png).unwrap();
+        assert!(
+            pixmap.pixels().contains(&fill),
+            "custom first: {custom_first}"
+        );
+    }
 }
 
 #[test]

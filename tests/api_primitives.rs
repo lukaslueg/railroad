@@ -1,6 +1,6 @@
 use railroad::{
     Continuation, ContinuationEnd, ContinuationStart, Debug, Diagram, Empty, End, Node,
-    NodeCollection, NodeGeometry, SimpleEnd, SimpleStart, Start, Stylesheet, attr_name, attr_value,
+    NodeCollection, NodeGeometry, SimpleEnd, SimpleStart, Start, Theme, attr_name, attr_value,
     element_name, svg,
 };
 
@@ -9,56 +9,22 @@ use crate::common::boxed;
 mod common;
 
 #[test]
-fn stylesheet_helpers_preserve_theme_and_render_safety() {
-    assert_eq!(Stylesheet::Light.to_dark(), Stylesheet::Dark);
-    assert_eq!(
-        Stylesheet::LightRendersafe.to_dark(),
-        Stylesheet::DarkRendersafe
-    );
-    assert_eq!(Stylesheet::Dark.to_light(), Stylesheet::Light);
-    assert_eq!(
-        Stylesheet::DarkRendersafe.to_light(),
-        Stylesheet::LightRendersafe
-    );
-    assert!(Stylesheet::Light.is_light());
-    assert!(Stylesheet::LightRendersafe.is_light());
-    assert!(!Stylesheet::Dark.is_light());
-    assert_eq!(Stylesheet::Light.stylesheet(), railroad::DEFAULT_CSS);
+fn theme_helpers_preserve_theme_and_render_safety() {
+    assert_eq!(Theme::Light.to_dark(), Theme::Dark);
+    assert_eq!(Theme::LightRendersafe.to_dark(), Theme::DarkRendersafe);
+    assert_eq!(Theme::Dark.to_light(), Theme::Light);
+    assert_eq!(Theme::DarkRendersafe.to_light(), Theme::LightRendersafe);
+    assert!(Theme::Light.is_light());
+    assert!(Theme::LightRendersafe.is_light());
+    assert!(!Theme::Dark.is_light());
 
-    assert!(Stylesheet::Rust.is_light());
-    assert_eq!(Stylesheet::Rust.to_light(), Stylesheet::Rust);
-    assert_eq!(Stylesheet::Rust.to_dark(), Stylesheet::Dark);
-    assert_eq!(
-        Stylesheet::Rust.stylesheet(),
-        include_str!("../src/stylesheet_rust.css")
-    );
-
-    for theme in [Stylesheet::Coal, Stylesheet::Navy, Stylesheet::Ayu] {
+    assert!(Theme::Rust.is_light());
+    assert_eq!(Theme::Rust.to_light(), Theme::Rust);
+    assert_eq!(Theme::Rust.to_dark(), Theme::Dark);
+    for theme in [Theme::Coal, Theme::Navy, Theme::Ayu] {
         assert!(!theme.is_light());
         assert_eq!(theme.to_dark(), theme);
-        assert_eq!(theme.to_light(), Stylesheet::Light);
-        assert_ne!(theme.stylesheet(), Stylesheet::Dark.stylesheet());
-    }
-    assert_eq!(
-        Stylesheet::Coal.stylesheet(),
-        include_str!("../src/stylesheet_coal.css")
-    );
-    assert_eq!(
-        Stylesheet::Navy.stylesheet(),
-        include_str!("../src/stylesheet_navy.css")
-    );
-    assert_eq!(
-        Stylesheet::Ayu.stylesheet(),
-        include_str!("../src/stylesheet_ayu.css")
-    );
-
-    for (theme, background) in [
-        (Stylesheet::Rust, "hsl(60, 9%, 87%)"),
-        (Stylesheet::Coal, "hsl(200, 7%, 8%)"),
-        (Stylesheet::Navy, "hsl(226, 23%, 11%)"),
-        (Stylesheet::Ayu, "hsl(210, 25%, 8%)"),
-    ] {
-        assert!(theme.stylesheet().contains(background));
+        assert_eq!(theme.to_light(), Theme::Light);
     }
 }
 
