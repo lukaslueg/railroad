@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [unreleased]
 
+
+## [0.4.0] - 2026-12-06
+
 - Remove the public `svg::encode_attribute` function
 - Introduce `AttributeName`, `AttributeValue` and `HasAttributes` for nodes that accept custom SVG attributes.
 - `svg::StartTag::attr` now takes an `AttributeName` and an `AttributeValue`.
@@ -49,6 +52,10 @@ Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
   of `Stylesheet::stylesheet()` and call `Diagram::set_theme` on each inline
   diagram. For a self-contained SVG, use `Diagram::new_with_stylesheet` or call
   `Diagram::embed_bundled_css` after selecting the theme.
+  The bundled CSS now requires a theme class on the diagram. To keep the light
+  theme when using `diagram.add_css(DEFAULT_CSS)`, also call
+  `diagram.set_theme(Theme::Light)` or replace the `add_css` call with
+  `diagram.add_default_css()`.
 - For PNG rendering, `render::to_png` keeps its signature. If you use `resvg`
   types from its errors, import them through `railroad::resvg` or update your
   direct `resvg` dependency to 0.50.
@@ -132,7 +139,8 @@ Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
 - Initial release
 
 
-[unreleased]: https://github.com/lukaslueg/railroad/compare/0.3.12...master
+[unreleased]: https://github.com/lukaslueg/railroad/compare/0.4.0...master
+[0.4.0]: https://github.com/lukaslueg/railroad/compare/0.3.12...0.4.0
 [0.3.12]: https://github.com/lukaslueg/railroad/compare/0.3.11...0.3.12
 [0.3.11]: https://github.com/lukaslueg/railroad/compare/0.3.10...0.3.11
 [0.3.10]: https://github.com/lukaslueg/railroad/compare/0.3.9...0.3.10
