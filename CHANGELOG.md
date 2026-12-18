@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [unreleased]
 
+## [0.4.1] - 2026-12-18
+
 - Add `Bypass` for optional prefixes, suffixes and contiguous runs through a designated child.
 
 ## [0.4.0] - 2026-12-06
@@ -140,7 +142,8 @@ Update your dependency to `railroad = "0.4"` and use Rust 1.88 or later.
 - Initial release
 
 
-[unreleased]: https://github.com/lukaslueg/railroad/compare/0.4.0...master
+[unreleased]: https://github.com/lukaslueg/railroad/compare/0.4.1...master
+[0.4.1]: https://github.com/lukaslueg/railroad/compare/0.4.0...0.4.1
 [0.4.0]: https://github.com/lukaslueg/railroad/compare/0.3.12...0.4.0
 [0.3.12]: https://github.com/lukaslueg/railroad/compare/0.3.11...0.3.12
 [0.3.11]: https://github.com/lukaslueg/railroad/compare/0.3.10...0.3.11
