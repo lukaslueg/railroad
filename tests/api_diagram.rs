@@ -6,7 +6,7 @@ use railroad::{
 };
 use std::{fmt, io};
 
-use crate::common::{basic_sequence, render_svg};
+use crate::common::basic_sequence;
 
 #[test]
 fn diagram_includes_stylesheets_attributes_and_extra_elements() {
@@ -152,10 +152,5 @@ fn diagram_write_propagates_writer_error() {
 
 #[test]
 fn diagram_into_inner_returns_root_node() {
-    let root = Terminal::new("inner".to_owned());
-    let expected = render_svg(Terminal::new("inner".to_owned()));
-
-    let svg = render_svg(Diagram::new(root).into_inner());
-
-    assert_eq!(svg, expected);
+    assert_eq!(Diagram::new(42).into_inner(), 42);
 }

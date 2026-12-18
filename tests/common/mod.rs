@@ -1,4 +1,4 @@
-use railroad::{Diagram, End, Node, Sequence, Start, Terminal, Theme};
+use railroad::{End, Node, Sequence, Start, Terminal};
 
 #[allow(dead_code)]
 pub fn boxed<N>(node: N) -> Box<dyn Node>
@@ -15,12 +15,4 @@ pub fn basic_sequence() -> Sequence<Box<dyn Node>> {
         boxed(Terminal::new("BEGIN".to_owned())),
         boxed(End),
     ])
-}
-
-#[allow(dead_code)]
-pub fn render_svg<N>(node: N) -> String
-where
-    N: Node,
-{
-    Diagram::new_with_stylesheet(node, &Theme::Light).to_string()
 }

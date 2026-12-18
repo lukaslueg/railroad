@@ -1,0 +1,51 @@
+body {
+  max-width: 76rem;
+  margin: auto;
+  padding: 1.5rem;
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 3rem;
+  color: #182b36;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+nav {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  font-size: .9rem;
+}
+a { color: inherit; text-decoration: none; }
+a:hover, a:focus-visible { text-decoration: underline; }
+nav a, h3 a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+nav a, nav label { padding: .23rem .55rem; }
+nav label { display: block; cursor: pointer; }
+nav:has(input:not(:checked)) ~ main path.debug { display: none; }
+nav a:first-child, nav a:hover { background: #e8f3f2; color: #075f5c; }
+nav span, h3 code { font-size: .8rem; font-weight: normal; color: #526674; }
+h1, h2, h3 { margin: 0; line-height: 1.3; }
+h2 { color: #075f5c; margin-top: 2rem; padding-bottom: .5rem; border-bottom: 2px solid; }
+h3 { font-size: 1.08rem; }
+p { max-width: 77ch; margin: .4rem 0 .8rem; }
+section, figure { scroll-margin-top: 1rem; }
+figure { margin: 0; padding: 1rem 0; border-bottom: 1px solid #d6e0e5; }
+figure:target { box-shadow: -.3rem 0 #087975; padding-left: 1rem; }
+figure:target code { color: #075f5c; font-weight: bold; }
+.diagrams { overflow-x: auto; }
+.diagrams div + div { margin-top: .5rem; }
+.diagrams svg { display: block; width: 100%; height: auto; }
+@media (max-width: 60rem) {
+  body { display: block; padding: 1rem; }
+  nav { position: static; max-height: none; columns: 12rem; margin-bottom: 1.5rem; }
+  nav a { break-inside: avoid; }
+}
+
+/* Reveal any rail drawn underneath the child in the magnified Stack case. */
+#stack-narrow .diagrams > div + div rect.debug { fill-opacity: 0; }

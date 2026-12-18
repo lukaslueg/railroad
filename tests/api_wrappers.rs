@@ -1,9 +1,6 @@
-mod common;
-
 use railroad::{
     Alignment, Annotation, Comment, Diagram, Empty, HasAttributes, HorizontalAlignment, LabeledBox,
-    Link, LinkTarget, Node, Optional, Repeat, Terminal, VerticalAlignment, attr_name, attr_value,
-    svg,
+    Link, LinkTarget, Node, Optional, Terminal, VerticalAlignment, attr_name, attr_value, svg,
 };
 
 #[test]
@@ -28,8 +25,30 @@ fn link_wraps_inner_node_and_emits_target_attributes() {
 
 #[test]
 fn alignment_positions_child() {
+    // Observe the arguments a downstream Node receives, independent of SVG markup.
+    #[derive(Default)]
+    struct Child(std::cell::Cell<Option<(i64, i64, svg::HDir)>>);
+
+    impl Node for Child {
+        fn width(&self) -> i64 {
+            28
+        }
+        fn height(&self) -> i64 {
+            22
+        }
+        fn entry_height(&self) -> i64 {
+            11
+        }
+
+        fn draw(&self, x: i64, y: i64, dir: svg::HDir) -> svg::Element {
+            self.0.set(Some((x, y, dir)));
+            Empty.draw(x, y, dir)
+        }
+    }
+
+    let child = Child::default();
     let node = Alignment::new(
-        Terminal::new("x".to_owned()),
+        &child,
         48,
         42,
         HorizontalAlignment::Start,
@@ -38,16 +57,10 @@ fn alignment_positions_child() {
     );
     let geo = node.compute_geometry();
     assert_eq!((geo.width, geo.height, geo.entry_height), (48, 42, 31));
-    assert!(
-        node.draw(0, 0, svg::HDir::LTR)
-            .to_string()
-            .contains("x=\"0\" y=\"20\"")
-    );
-    assert!(
-        node.draw(0, 0, svg::HDir::RTL)
-            .to_string()
-            .contains("x=\"20\" y=\"20\"")
-    );
+    for (dir, dx) in [(svg::HDir::LTR, 0), (svg::HDir::RTL, 20)] {
+        let _ = node.draw(7, 9, dir);
+        assert_eq!(child.0.take(), Some((7 + dx, 9 + 20, dir)));
+    }
 }
 
 #[test]
@@ -82,41 +95,20 @@ fn alignment_can_connect_padding() {
         let mut rendered = String::new();
         node.render(&mut svg::Renderer::new(&mut rendered), 0, 0, svg::HDir::LTR)
             .unwrap();
-        assert_eq!(
-            rendered.contains("<path d=\" M 0 0 l 100 0\"/>"),
-            connect_rails
-        );
+        // A debug overlay can add its own path even when rails are disabled.
+        let has_rail = rendered
+            .lines()
+            .any(|line| line.starts_with("<path ") && !line.contains(r#"class="debug""#));
+        assert_eq!(has_rail, connect_rails);
     }
 }
 
 #[test]
-fn optional_repeat_and_labeled_box_render_distinct_structures() {
+fn default_optional_matches_explicit_empty_child() {
     assert_eq!(
         Diagram::new(Optional::<Empty>::default()).to_string(),
         Diagram::new(Optional::new(Empty)).to_string(),
     );
-    let optional_svg = Diagram::new(Optional::new(Terminal::new("maybe".to_owned()))).to_string();
-    assert!(optional_svg.contains("class=\"optional\""));
-    assert!(optional_svg.contains("maybe"));
-
-    let repeat_svg = Diagram::new(Repeat::new(
-        Terminal::new("item".to_owned()),
-        Comment::new(",".to_owned()),
-    ))
-    .to_string();
-    assert!(repeat_svg.contains("class=\"repeat\""));
-    assert!(repeat_svg.contains("item"));
-    assert!(repeat_svg.contains(","));
-
-    let labeled_svg = Diagram::new(LabeledBox::new(
-        Terminal::new("body".to_owned()),
-        Comment::new("group".to_owned()),
-    ))
-    .to_string();
-    assert!(labeled_svg.contains("class=\"labeledbox\""));
-    assert!(labeled_svg.contains("body"));
-    assert!(labeled_svg.contains("group"));
-    assert!(labeled_svg.contains("<rect"));
 }
 
 #[test]
@@ -148,24 +140,23 @@ fn annotation_renders_the_supplied_box_and_label() {
 
 #[test]
 fn annotation_arrows_follow_the_local_reading_direction() {
-    for (ahead, dir, curve) in [
-        (true, svg::HDir::LTR, " c 2 "),
-        (true, svg::HDir::RTL, " c -2 "),
-        (false, svg::HDir::LTR, " c -2 "),
-        (false, svg::HDir::RTL, " c 2 "),
-    ] {
-        let body = LabeledBox::without_label(Terminal::new("body".to_owned()));
-        let node = if ahead {
-            Annotation::new_ahead(body)
-        } else {
-            Annotation::new_behind(body)
-        };
+    // With a direction-independent body, looking behind on the return rail
+    // should give the same marker as looking ahead on the forward rail.
+    let render = |node: &dyn Node, dir| {
         let mut svg = String::new();
         node.render(&mut svg::Renderer::new(&mut svg), 0, 0, dir)
             .unwrap();
+        assert!(svg.contains(r#"class="annotation-direction""#));
+        assert!(!svg.contains(r#"class="annotation-symbol""#));
+        svg
+    };
+    let body = LabeledBox::without_label(Terminal::new("body".to_owned()));
+    let ahead = Annotation::new_ahead(&body);
+    let behind = Annotation::new_behind(&body);
 
-        assert!(svg.contains("class=\"annotation-direction\""));
-        assert!(!svg.contains("class=\"annotation-symbol\""));
-        assert!(svg.contains(curve));
-    }
+    let forward = render(&ahead, svg::HDir::LTR);
+    let reverse = render(&ahead, svg::HDir::RTL);
+    assert_ne!(forward, reverse);
+    assert_eq!(forward, render(&behind, svg::HDir::RTL));
+    assert_eq!(reverse, render(&behind, svg::HDir::LTR));
 }

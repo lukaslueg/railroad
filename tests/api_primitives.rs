@@ -112,7 +112,9 @@ fn built_in_primitives_render_distinct_markup() {
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("class=\"debug\""));
     assert!(svg.contains("stroke: red"));
-    assert!(svg.matches("<path").count() >= 4);
+    for class in ["continuation-start", "continuation", "continuation-end"] {
+        assert!(svg.contains(&format!("class=\"{class}\"")));
+    }
     assert_eq!(Empty.entry_height(), 0);
     assert_eq!(Empty.height(), 0);
     assert_eq!(Empty.width(), 0);

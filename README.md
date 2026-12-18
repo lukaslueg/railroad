@@ -723,7 +723,11 @@ Use `railroad::svg` to construct SVG elements and paths. See the [crate document
 
 ## Developing nodes
 
-Run `cargo run --example visuals` to generate `examples/visuals.html` for manual layout checks. Add cases to `examples/visuals.rs` when developing a node. Enable the `visual-debug` feature to show guide lines and include geometry metadata in the SVG.
+Run `cargo run --example visuals` and open `examples/visuals.html` in a browser. The CI examples artifact includes the same self-contained page. To let a browser agent inspect it over HTTP, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory examples` and use `http://127.0.0.1:8000/visuals.html`.
+
+Choose a section or jump to a case such as `#stack-narrow`. Inspect the rendered diagrams against the caption, including both diagrams in a comparison. Report the case ID, expected and observed behavior, and a screenshot of any failure. Regenerate with `--features visual-debug` to toggle red guides on the page and include geometry metadata in the SVG.
+
+Add checks to the section functions listed in `examples/visuals.rs`. Give each case a stable ID and describe a visible failure or a route to trace. Test API behavior, exact geometry and serialization in Rust.
 
 ## Validation
 
