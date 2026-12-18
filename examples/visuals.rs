@@ -489,6 +489,119 @@ fn main() {
     ));
     hr!();
 
+    f.write_all(
+        br#"<section id="bypass"><h2>Bypass</h2>
+        <h3>Trace the routes</h3>
+        <p>In all three diagrams, follow the upper rail from start to finish to skip
+        every letter. The letters are too narrow for arrowheads on the upper rail.
+        Then trace the routes that visit at least one letter.</p>
+        <p><code>new_prefix</code> &mdash; Start at A. Both inner curves should lead
+        up to the upper rail, letting you finish after A, AB or ABC.</p>"#,
+    )
+    .unwrap();
+    dia!(Bypass::new_prefix(term!("A"), vec![term!("B"), term!("C")]));
+    f.write_all(
+        b"<p><code>new_around</code> &mdash; The first inner curve should drop
+        down just before B and the second should rise just after B. You should be able
+        to read B, AB, BC or ABC. Try to follow A directly to C &mdash; there should
+        be no such path.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::new_around(
+        vec![term!("A")],
+        term!("B"),
+        vec![term!("C")]
+    ));
+    f.write_all(
+        b"<p><code>new_suffix</code> &mdash; Both inner curves should lead
+        down from the upper rail. Start at any letter and finish at C to read
+        ABC, BC or C.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::new_suffix(vec![term!("A"), term!("B")], term!("C")));
+
+    f.write_all(
+        b"<h3>Check spacing and alignment</h3>
+        <p>Each arrowhead should sit directly above the center of its box.
+        Check that the arrow over <code>time</code> lines up with the label
+        even though the next curve joins the upper rail farther to the right.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::new_around(
+        vec![nonterm!("weekday")],
+        nonterm!("date"),
+        vec![nonterm!("time"), nonterm!("zone")]
+    ));
+    f.write_all(
+        b"<p>Compare a single core (top) with <code>Optional</code> (bottom).
+        The endpoints, token and curves should line up exactly between diagrams.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::new_around(vec![], term!("only"), vec![]));
+    dia!(opt!(term!("only")));
+    f.write_all(
+        b"<p>Follow the horizontal path between the circles. It should meet
+        the first red box near its bottom, the middle box near its top and the last
+        box halfway up. The upper rail should clear all three boxes. From left to
+        right the curved branches should point up, down, up, down.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::new_around(
+        vec![dbg!(80, 85, 16)],
+        dbg!(5, 85, 32),
+        vec![dbg!(10, 20, 16)]
+    ));
+    f.write_all(
+        b"<p>Empty children flank a narrow core. Look for a continuous
+        baseline and smooth bends at both ends of the upper rail. The two inner
+        curves should meet opposite sides of the thin red box.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::<Box<dyn Node>>::new_around(
+        vec![Box::new(Empty)],
+        Box::new(dbg!(5, 10, 1)),
+        vec![Box::new(Empty)]
+    ));
+
+    f.write_all(
+        b"<h3>Follow nested and reverse paths</h3>
+        <p>The upper rail skips the whole date. The shorter rail below it should
+        skip minutes and seconds without crossing the upper rail. Each colon goes
+        with its digits. You can reach the zone after the hour alone, but never
+        directly from the date.</p>",
+    )
+    .unwrap();
+    dia!(Bypass::<Box<dyn Node>>::new_around(
+        vec![Box::new(nonterm!("weekday"))],
+        Box::new(nonterm!("date")),
+        vec![
+            Box::new(seq!(
+                nonterm!("hour"),
+                Bypass::new_prefix(
+                    seq!(term!(":"), nonterm!("minute")),
+                    vec![seq!(term!(":"), nonterm!("second"))]
+                )
+            )),
+            Box::new(nonterm!("zone"))
+        ]
+    ));
+    f.write_all(
+        b"<p>Follow the loop back from the right. The arrows above the
+        separator should point left. You can skip the whole group or read
+        <code>before separator after</code> with either or both outer words omitted.</p>",
+    )
+    .unwrap();
+    dia!(rpt!(
+        term!("item"),
+        Bypass::new_around(
+            vec![term!("after")],
+            term!("separator"),
+            vec![term!("before")]
+        )
+    ));
+    f.write_all(b"</section>").unwrap();
+    hr!();
+
     // Choices
     dia!(choice!());
     dia!(choice!(Empty));

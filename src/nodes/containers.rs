@@ -245,6 +245,7 @@ where
 /// Children can be skipped individually, but their relative order is preserved
 /// and every route traverses at least one child. For `[A, B, C]`, the routes are
 /// `A`, `B`, `C`, `AB`, `AC`, `BC`, and `ABC`.
+/// See [`Bypass`] for contiguous runs through a designated child.
 #[derive(Debug, Clone)]
 pub struct Subsequence<N> {
     children: Vec<N>,
@@ -490,6 +491,208 @@ impl<N: Node> Node for Subsequence<N> {
             &self.attributes,
             "subsequence",
             "Subsequence",
+            x,
+            y,
+            geo,
+            |backend| self.emit_with_geometry(backend, x, y, h_dir, geo),
+        )
+    }
+}
+
+/// A contiguous run of children containing a designated core, or an empty route.
+///
+/// In left-to-right order, a route can take any suffix of the leading children,
+/// traverse the core, then take any prefix of the trailing children. A single
+/// upper rail also allows skipping the entire group. Each child is one step,
+/// even if it is itself a [`Sequence`] or can match empty input.
+///
+/// For `A, B, C` with core `B`, the routes are empty, `B`, `AB`, `BC`, and `ABC`.
+/// Unlike [`Subsequence`], this cannot select `AC`. With only the core, the
+/// routes are the same as [`Optional`](crate::Optional).
+#[derive(Debug, Clone)]
+pub struct Bypass<N> {
+    children: Vec<N>,
+    core: usize,
+    attributes: Attributes,
+}
+
+impl_has_attributes!(
+    Bypass<N>,
+    attributes,
+    "Custom attributes on the outer `<g>` element."
+);
+
+impl<N> Bypass<N> {
+    /// Place the leading children, core and trailing children in display order.
+    ///
+    /// Here the entire date can be omitted. A zone requires a time, and
+    /// everything else requires a date.
+    ///
+    /// ```
+    /// use railroad::{Bypass, NonTerminal};
+    ///
+    /// let rule = |name: &str| NonTerminal::new(name.to_owned());
+    /// let date = Bypass::new_around(
+    ///     vec![rule("weekday")],
+    ///     rule("date"),
+    ///     vec![rule("time"), rule("zone")],
+    /// );
+    /// ```
+    #[must_use]
+    pub fn new_around(mut leading: Vec<N>, core: N, trailing: Vec<N>) -> Self {
+        let index = leading.len();
+        leading.reserve(1 + trailing.len());
+        leading.push(core);
+        leading.extend(trailing);
+        Self {
+            children: leading,
+            core: index,
+            attributes: Attributes::default(),
+        }
+    }
+
+    /// Allow any prefix, including the empty one. For `A, B, C` the nonempty
+    /// routes are `A`, `AB` and `ABC`.
+    #[must_use]
+    pub fn new_prefix(first: N, rest: Vec<N>) -> Self {
+        Self::new_around(Vec::new(), first, rest)
+    }
+
+    /// Allow any suffix, including the empty one. For `A, B, C` the nonempty
+    /// routes are `C`, `BC` and `ABC`.
+    #[must_use]
+    pub fn new_suffix(before: Vec<N>, last: N) -> Self {
+        Self::new_around(before, last, Vec::new())
+    }
+
+    /// Recover the arguments to [`Self::new_around`] in display order.
+    #[must_use]
+    pub fn into_parts(mut self) -> (Vec<N>, N, Vec<N>) {
+        let trailing = self.children.split_off(self.core + 1);
+        let core = self.children.pop().unwrap();
+        (self.children, core, trailing)
+    }
+
+    // Each gap fits two quarter turns between the baseline and the upper rail.
+    const GAP: i64 = 2 * ARC_RADIUS;
+
+    fn emit_with_geometry<B: RenderBackend>(
+        &self,
+        backend: &mut B,
+        x: i64,
+        y: i64,
+        h_dir: HDir,
+        geo: &NodeGeometry,
+    ) -> fmt::Result
+    where
+        N: Node,
+    {
+        let baseline = y + geo.entry_height;
+        let upper = y + svg::PathData::PADDING;
+        let vertical = baseline - upper - Self::GAP;
+        let mut path = svg::PathData::new(h_dir)
+            .move_to(x, baseline)
+            .horizontal(Self::GAP)
+            .move_to(x, baseline)
+            .arc(ARC_RADIUS, svg::Arc::WestToNorth)
+            .vertical(-vertical)
+            .arc(ARC_RADIUS, svg::Arc::SouthToEast);
+
+        // As in Optional, only the child's own width determines whether
+        // an arrow appears and where it is centered.
+        for (i, child_geo) in geo.children.iter().enumerate() {
+            if i > 0 {
+                path = path.horizontal(Self::GAP);
+            }
+            path = path.horizontal(child_geo.width);
+        }
+
+        let mut child_x = x + Self::GAP;
+        for (i, (child, child_geo)) in self.children.iter().zip(&geo.children).enumerate() {
+            backend.push_child(
+                child,
+                child_x,
+                baseline - child_geo.entry_height,
+                h_dir,
+                child_geo,
+            )?;
+            let end = child_x + child_geo.width;
+            path = path.move_to(end, baseline).horizontal(Self::GAP);
+
+            // Before the core we can enter the run, after it we can only
+            // leave. The final descent rejoins the baseline past all children.
+            path = if i < self.core || i + 1 == self.children.len() {
+                path.move_to(end, upper)
+                    .arc(ARC_RADIUS, svg::Arc::WestToSouth)
+                    .vertical(vertical)
+                    .arc(ARC_RADIUS, svg::Arc::NorthToEast)
+            } else {
+                path.move_to(end, baseline)
+                    .arc(ARC_RADIUS, svg::Arc::WestToNorth)
+                    .vertical(-vertical)
+                    .arc(ARC_RADIUS, svg::Arc::SouthToEast)
+            };
+            child_x = end + Self::GAP;
+        }
+        backend.push_path(path)
+    }
+}
+
+impl<N: Node> Node for Bypass<N> {
+    fn entry_height(&self) -> i64 {
+        self.compute_geometry().entry_height
+    }
+
+    fn height(&self) -> i64 {
+        self.compute_geometry().height
+    }
+
+    fn width(&self) -> i64 {
+        self.compute_geometry().width
+    }
+
+    fn draw(&self, x: i64, y: i64, h_dir: HDir) -> svg::Element {
+        self.draw_with_geometry(x, y, h_dir, &self.compute_geometry())
+    }
+
+    fn compute_geometry(&self) -> NodeGeometry {
+        let children: Vec<_> = self.children.iter().map(Node::compute_geometry).collect();
+        let mut above = ARC_RADIUS;
+        let mut below = 0;
+        let mut width = Self::GAP;
+        for child in &children {
+            above = above.max(child.entry_height);
+            below = below.max(child.height_below_entry());
+            width += child.width + Self::GAP;
+        }
+        let entry_height = svg::PathData::PADDING + ARC_RADIUS + above;
+        NodeGeometry {
+            entry_height,
+            height: entry_height + below,
+            width,
+            children,
+        }
+    }
+
+    fn draw_with_geometry(&self, x: i64, y: i64, h_dir: HDir, geo: &NodeGeometry) -> svg::Element {
+        draw_group_with_geometry(&self.attributes, "bypass", "Bypass", x, y, geo, |backend| {
+            self.emit_with_geometry(backend, x, y, h_dir, geo)
+        })
+    }
+
+    fn render_with_geometry(
+        &self,
+        out: &mut svg::Renderer<'_>,
+        x: i64,
+        y: i64,
+        h_dir: HDir,
+        geo: &NodeGeometry,
+    ) -> fmt::Result {
+        render_group_with_geometry(
+            out,
+            &self.attributes,
+            "bypass",
+            "Bypass",
             x,
             y,
             geo,

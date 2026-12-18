@@ -162,6 +162,20 @@ fn vocabulary() -> Vocabulary {
         ]), // end-snippet
     );
     guide.entry(
+        "bypass",
+        "Optional contiguous run — `Bypass`",
+        "Skip the entire group or include a date. A weekday may precede the date. A time may follow it, and a zone requires a time.",
+        // snippet: bypass
+        Bypass::new_around(
+            vec![NonTerminal::new("weekday".to_owned())],
+            NonTerminal::new("date".to_owned()),
+            vec![
+                NonTerminal::new("time".to_owned()),
+                NonTerminal::new("zone".to_owned()),
+            ],
+        ), // end-snippet
+    );
+    guide.entry(
         "choice",
         "Alternatives — `Choice`",
         "Choose exactly one alternative: `true` or `false`.",

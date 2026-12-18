@@ -129,6 +129,30 @@ let node = Sequence::<Box<dyn Node>>::new(vec![
 
 </details>
 
+### Optional contiguous run — `Bypass`
+
+Skip the entire group or include a date. A weekday may precede the date. A time may follow it, and a zone requires a time.
+
+![Skip the entire group or include a date. A weekday may precede the date. A time may follow it, and a zone requires a time.](examples/vocabulary/bypass.svg)
+
+<details>
+<summary>Rust</summary>
+
+```rust
+use railroad::*;
+
+let node = Bypass::new_around(
+    vec![NonTerminal::new("weekday".to_owned())],
+    NonTerminal::new("date".to_owned()),
+    vec![
+        NonTerminal::new("time".to_owned()),
+        NonTerminal::new("zone".to_owned()),
+    ],
+);
+```
+
+</details>
+
 ### Alternatives — `Choice`
 
 Choose exactly one alternative: `true` or `false`.

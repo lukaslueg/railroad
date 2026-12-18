@@ -1,8 +1,8 @@
 mod common;
 
 use railroad::{
-    Choice, Debug, Diagram, Empty, HasAttributes, MultiChoice, Node, Stack, Subsequence, Terminal,
-    attr_name, attr_value,
+    Bypass, Choice, Debug, Diagram, Empty, HasAttributes, MultiChoice, Node, Optional, Stack,
+    Subsequence, Terminal, attr_name, attr_value,
 };
 
 use crate::common::boxed;
@@ -165,4 +165,25 @@ fn subsequence_empty_and_single_child_geometry() {
         (single.width(), single.height(), single.entry_height()),
         expected
     );
+}
+
+#[test]
+fn bypass_preserves_step_order_and_core() {
+    let node = Bypass::new_around(vec!['A', 'B'], 'C', vec!['D', 'E']);
+    assert_eq!(node.into_parts(), (vec!['A', 'B'], 'C', vec!['D', 'E']));
+    let prefix = Bypass::new_prefix('A', vec!['B', 'C']);
+    assert_eq!(prefix.into_parts(), (vec![], 'A', vec!['B', 'C']));
+    let suffix = Bypass::new_suffix(vec!['A', 'B'], 'C');
+    assert_eq!(suffix.into_parts(), (vec!['A', 'B'], 'C', vec![]));
+}
+
+#[test]
+fn bypass_single_core_matches_optional_geometry() {
+    for child in [boxed(Empty), boxed(Terminal::new("only".to_owned()))] {
+        let bypass = Bypass::new_around(vec![], &child, vec![]);
+        let optional = Optional::new(&child);
+        assert_eq!(bypass.entry_height(), optional.entry_height());
+        assert_eq!(bypass.height(), optional.height());
+        assert_eq!(bypass.width(), optional.width());
+    }
 }

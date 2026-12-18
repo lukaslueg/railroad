@@ -119,6 +119,14 @@ verify!(
     ]))
 );
 verify!(
+    bypass,
+    dia!(railroad::Bypass::new_around(
+        vec![term!("A")],
+        term!("B"),
+        vec![term!("C")],
+    ))
+);
+verify!(
     simple_multichoice,
     dia!(railroad::MultiChoice::new(vec![
         vec![
@@ -307,6 +315,10 @@ fn node_owned_classes_and_debug_attributes_take_precedence() {
         "subsequence"
     );
     check!(seq!(term!("one")), "sequence");
+    check!(
+        railroad::Bypass::new_prefix(term!("one"), vec![term!("two")]),
+        "bypass"
+    );
     check!(
         railroad::Subsequence::new(vec![term!("one")]),
         "subsequence"
